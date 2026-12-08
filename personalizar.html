@@ -2645,17 +2645,17 @@
                             type="range"
                             id="ringHeightInput"
                             min="1"
-                            max="15"
+                            max="1.3"
                             value="1"
-                            step="0.5"
+                            step="0.1"
                         />
                         <input
                             type="number"
                             class="slider-val-input"
                             id="ringHeightVal" aria-label="Altura da argola em milímetros"
                             min="1"
-                            max="15"
-                            step="0.5"
+                            max="1.3"
+                            step="0.1"
                             value="1"
                         />
                         <span class="unit-label">mm</span>
@@ -2668,6 +2668,7 @@
                             ↺
                         </button>
                     </div>
+                    <div class="field-note">Até <span id="ringHeightLimit">1,3</span> mm, na altura do topo do relevo.</div>
 
                     <span class="field-label" style="margin-top:10px;"
                         >Posição ao redor do objeto:</span
@@ -4107,6 +4108,7 @@
                     if (parseFloat(baseHeightInput.value) < 3.5) {
                         baseHeightInput.value = "3.5";
                         document.getElementById('baseHeightVal').value = "3.5";
+                        syncKeychainRingHeight();
                     }
 
                     if (cachedSmoothBase.length && cachedWidth > 0) {
@@ -4244,6 +4246,19 @@
             });
             document.getElementById('ringThicknessInput').addEventListener('change', applyUpdateOnRelease);
 
+            function syncKeychainRingHeight() {
+                const range = document.getElementById('ringHeightInput');
+                const field = document.getElementById('ringHeightVal');
+                const base = document.getElementById('baseHeightInput').valueAsNumber;
+                const relief = document.getElementById('reliefHeightInput').valueAsNumber;
+                const limit = Math.min(15, Number((base + relief).toFixed(1)));
+                range.max = field.max = String(limit);
+                range.value = Math.min(range.valueAsNumber, limit);
+                field.value = range.value;
+                document.getElementById('ringHeightLimit').textContent = limit.toLocaleString('pt-BR');
+                return range.valueAsNumber;
+            }
+            syncKeychainRingHeight();
             document.getElementById('ringHeightInput').addEventListener('input', (e) => {
                 document.getElementById('ringHeightVal').value = e.target.value;
             });
@@ -4268,11 +4283,13 @@
 
             document.getElementById('baseHeightInput').addEventListener('input', (e) => {
                 document.getElementById('baseHeightVal').value = e.target.value;
+                syncKeychainRingHeight();
             });
             document.getElementById('baseHeightInput').addEventListener('change', applyUpdateOnRelease);
 
             document.getElementById('reliefHeightInput').addEventListener('input', (e) => {
                 document.getElementById('reliefHeightVal').value = e.target.value;
+                syncKeychainRingHeight();
             });
             document.getElementById('reliefHeightInput').addEventListener('change', applyUpdateOnRelease);
 
@@ -6563,7 +6580,7 @@
                 const wifiScaleFactor = parseFloat(document.getElementById('wifiScaleInput').value) / 100.0;
 
                 const addRing = document.getElementById('ringToggle').checked;
-                const ringHeightMm = Number(document.getElementById('ringHeightInput').value);
+                const ringHeightMm = syncKeychainRingHeight();
                 const ringSizeMm = parseFloat(document.getElementById('ringSizeInput').value);
                 const ringThicknessMm = parseFloat(document.getElementById('ringThicknessInput').value);
                 const ringAngleDeg = parseFloat(document.getElementById('ringAngleInput').value);
