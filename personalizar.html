@@ -2639,10 +2639,8 @@
                         </button>
                     </div>
 
-                    <span class="field-label" style="margin-top:10px;"
-                         data-production hidden>Altura da argola:</span
-                    >
-                    <div class="slider-container" data-production hidden>
+                    <label class="field-label" style="margin-top:10px;" for="ringHeightInput">Altura da argola:</label>
+                    <div class="slider-container">
                         <input
                             type="range"
                             id="ringHeightInput"
@@ -2654,7 +2652,7 @@
                         <input
                             type="number"
                             class="slider-val-input"
-                            id="ringHeightVal"
+                            id="ringHeightVal" aria-label="Altura da argola em milímetros"
                             min="1"
                             max="15"
                             step="0.5"
@@ -2669,9 +2667,6 @@
                         >
                             ↺
                         </button>
-                    </div>
-                    <div class="field-note" data-production hidden>
-                        (não pode passar da altura da base)
                     </div>
 
                     <span class="field-label" style="margin-top:10px;"
@@ -3823,11 +3818,8 @@
                 }, 50);
             }
 
-            let cachedReliefContours = [];
-            let cachedBaseContours = [];
             let cachedWidth = 0;
             let cachedHeight = 0;
-            let cachedBaseBinary = null;
             let cachedNfcCenter = null;
             // Tamanho (em px do canvas) do CONTORNO REAL do objeto recortado — pode
             // ser bem menor que cachedWidth/cachedHeight quando a imagem enviada
@@ -4117,7 +4109,7 @@
                         document.getElementById('baseHeightVal').value = "3.5";
                     }
 
-                    if (cachedBaseBinary && cachedWidth > 0) {
+                    if (cachedSmoothBase.length && cachedWidth > 0) {
                         const valid = applyNfcDimensioning();
                         if (!valid) {
                             e.target.checked = false;
@@ -4232,25 +4224,9 @@
                 debouncedUpdate();
             });
 
-            // A argola nunca pode ficar mais alta que a base — sempre trava o
-            // máximo permitido no valor atual da altura do fundo.
-            function syncRingHeightLimit() {
-                const baseHeightInput = document.getElementById('baseHeightInput');
-                const ringHeightInput = document.getElementById('ringHeightInput');
-                const ringHeightVal = document.getElementById('ringHeightVal');
-                const maxAllowed = parseFloat(baseHeightInput.value);
-                ringHeightInput.max = maxAllowed;
-                ringHeightVal.max = maxAllowed;
-                if (parseFloat(ringHeightInput.value) > maxAllowed) {
-                    ringHeightInput.value = maxAllowed;
-                    ringHeightVal.value = maxAllowed;
-                }
-            }
-
             document.getElementById('ringToggle').addEventListener('change', (e) => {
                 document.getElementById('ringSubMenu').style.display = e.target.checked ? 'block' : 'none';
                 if (!e.target.checked) clearRingPreview();
-                if (e.target.checked) syncRingHeightLimit();
                 debouncedUpdate();
             });
 
@@ -4269,7 +4245,6 @@
             document.getElementById('ringThicknessInput').addEventListener('change', applyUpdateOnRelease);
 
             document.getElementById('ringHeightInput').addEventListener('input', (e) => {
-                syncRingHeightLimit();
                 document.getElementById('ringHeightVal').value = e.target.value;
             });
             document.getElementById('ringHeightInput').addEventListener('change', applyUpdateOnRelease);
@@ -4293,7 +4268,6 @@
 
             document.getElementById('baseHeightInput').addEventListener('input', (e) => {
                 document.getElementById('baseHeightVal').value = e.target.value;
-                syncRingHeightLimit();
             });
             document.getElementById('baseHeightInput').addEventListener('change', applyUpdateOnRelease);
 
@@ -4742,9 +4716,6 @@
             }
             updateProductModeUI();
 
-            // Garante que, ao carregar a página, a altura da argola já respeite o
-            // limite da altura da base definida por padrão.
-            syncRingHeightLimit();
 
             function getStlFileName() {
                 const sanitize = (value) => value
@@ -5113,17 +5084,6 @@
                 return result;
             }
 
-            // Erosão rápida: um pixel permanece 1 apenas se estiver a mais de `radius`
-            // pixels de distância de qualquer pixel de fundo (valor 0).
-            function fastErode(binary, width, height, radius) {
-                const dist = chamferDistanceToValue(binary, width, height, 0);
-                const result = new Uint8Array(width * height);
-                for (let i = 0; i < width * height; i++) {
-                    result[i] = dist[i] > radius ? 1 : 0;
-                }
-                return result;
-            }
-
             function floodFillOutside(binaryData, width, height) {
                 const outside = new Uint8Array(width * height);
                 const queue = new Int32Array(width * height);
@@ -5285,6 +5245,26 @@
                 return true;
             }
 
+            // Preenche os vazios fechados da arte. Um detalhe dentro de outro
+            // contorno já tem base; componentes externos separados continuam separados.
+            function solidSilhouette(polygons) {
+                const shells = polygons.map(poly => ({
+                    outer: poly.outer,
+                    bounds: computeSmoothPolygonListBBox([poly]),
+                    area: Math.abs(polygonSignedArea(poly.outer))
+                })).sort((a, b) => b.area - a.area);
+                const exterior = [];
+                for (const shell of shells) {
+                    const b = shell.bounds;
+                    const enclosed = exterior.some(parent =>
+                        parent.bounds.minX <= b.minX && parent.bounds.maxX >= b.maxX &&
+                        parent.bounds.minY <= b.minY && parent.bounds.maxY >= b.maxY &&
+                        pointInPolygon(shell.outer[0], parent.outer)
+                    );
+                    if (!enclosed) exterior.push(shell);
+                }
+                return exterior.map(shell => ({ outer: shell.outer, holes: [] }));
+            }
             function processImagePrecision(img) {
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -5311,41 +5291,12 @@
                     }
                 }
 
-                const contourListRelief = contours().size([w, h]).thresholds([0.5])(values);
-                const binaryValues = new Uint8Array(w * h);
-                for (let i = 0; i < w * h; i++) binaryValues[i] = values[i] > 0.5 ? 1 : 0;
-
-                const baseRadius = 16;
-                const dilated = fastDilate(binaryValues, w, h, baseRadius);
-                const outside = floodFillOutside(dilated, w, h);
-
-                const solidDilated = new Uint8Array(w * h);
-                for (let i = 0; i < w * h; i++) solidDilated[i] = outside[i] ? 0 : 1;
-
-                const finalBaseBinary = fastErode(solidDilated, w, h, baseRadius);
-                const baseValues = new Float32Array(w * h);
-                for (let i = 0; i < w * h; i++) baseValues[i] = finalBaseBinary[i] ? 1.0 : 0.0;
-
-                // O relevo precisa existir somente sobre a área sólida da base.
-                // Sem esse recorte, detalhes muito finos do desenho podem ficar um
-                // ou dois pixels além da silhueta suavizada do fundo e acabam
-                // aparecendo nas laterais da peça quando ela é vista de perfil.
-                const reliefInsideBase = new Float32Array(w * h);
-                for (let i = 0; i < w * h; i++) {
-                    reliefInsideBase[i] = binaryValues[i] && finalBaseBinary[i] ? 1.0 : 0.0;
-                }
-                const clippedReliefContours = contours().size([w, h]).thresholds([0.5])(reliefInsideBase);
-
-                cachedReliefContours = clippedReliefContours;
-                cachedBaseContours = contours().size([w, h]).thresholds([0.5])(baseValues);
-                cachedBaseBinary = finalBaseBinary;
+                // Os mesmos vértices formam a parede externa da chapa e do relevo.
+                const reliefContours = contours().size([w, h]).thresholds([0.5])(values);
+                cachedSmoothRelief = precomputeSmoothPolygons(reliefContours);
+                cachedSmoothBase = solidSilhouette(cachedSmoothRelief);
                 cachedWidth = w;
                 cachedHeight = h;
-
-                // Pré-calcula os polígonos suavizados uma única vez aqui.
-                cachedSmoothRelief = precomputeSmoothPolygons(cachedReliefContours);
-                cachedSmoothBase = precomputeSmoothPolygons(cachedBaseContours);
-
                 // Tamanho real do objeto recortado (pode ser bem menor que o canvas
                 // w x h quando a imagem enviada tem margem/fundo em volta do
                 // desenho) — é isso que precisa virar "targetSize" mm, não o canvas
@@ -6612,10 +6563,7 @@
                 const wifiScaleFactor = parseFloat(document.getElementById('wifiScaleInput').value) / 100.0;
 
                 const addRing = document.getElementById('ringToggle').checked;
-                // Trava defensiva: a argola nunca pode ficar mais alta que a base,
-                // mesmo que o campo numérico tenha sido digitado sem passar pelo
-                // syncRingHeightLimit().
-                const ringHeightMm = Math.min(parseFloat(document.getElementById('ringHeightInput').value), baseHeight);
+                const ringHeightMm = Number(document.getElementById('ringHeightInput').value);
                 const ringSizeMm = parseFloat(document.getElementById('ringSizeInput').value);
                 const ringThicknessMm = parseFloat(document.getElementById('ringThicknessInput').value);
                 const ringAngleDeg = parseFloat(document.getElementById('ringAngleInput').value);
@@ -6623,8 +6571,7 @@
                 const maxDim = Math.max(cachedObjPxWidth || width, cachedObjPxHeight || height);
                 const scale = targetSize / maxDim;
 
-                const baseExtrudeSettingsNfc = { depth: baseHeight, bevelEnabled: false, curveSegments: 14 };
-                const baseExtrudeSettingsStandard = { depth: baseHeight, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.2, bevelThickness: 0.2, curveSegments: 14 };
+                const baseExtrudeSettings = { depth: baseHeight, bevelEnabled: false, curveSegments: 14 };
                 const baseMaterial = new THREE.MeshStandardMaterial({
                     color: visualPreviewColors.base || selectedBaseColor || 0xe0e0e0,
                     roughness: 0.4,
@@ -6746,8 +6693,8 @@
                     });
 
                     if (plainBaseShapes.length > 0) {
-                        const extrudeSettings = isNfc ? baseExtrudeSettingsNfc : baseExtrudeSettingsStandard;
-                        const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(plainBaseShapes, extrudeSettings), baseMaterial);
+
+                        const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(plainBaseShapes, baseExtrudeSettings), baseMaterial);
                         mesh.position.z = 0;
                         mesh.userData.materialRole = 'base';
                         exportGroup.add(mesh);
@@ -6794,9 +6741,6 @@
                 }
 
                 if (cachedSmoothRelief.length > 0) {
-                    // Reserva uma borda visível da base ao redor do desenho. Isso
-                    // impede que o relevo encoste na parede/bevel da silhueta e as
-                    // duas camadas pareçam se misturar na vista lateral.
                     // Quando existe base maciça, o relevo começa exatamente na
                     // mesma altura (z) onde termina o topo da base — as duas
                     // faces ficam perfeitamente coplanares. Isso causa
