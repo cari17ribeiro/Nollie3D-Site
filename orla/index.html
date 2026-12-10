@@ -121,18 +121,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   </div>
   <div class="divider" aria-hidden="true">♡</div>
   <div class="options">
-    <a class="choice" href="https://nubank.com.br/cobrar/elcug4/6b13420d-6b5c-4c83-809e-308a98299a4e">
-      <div class="row"><h2>Uma rosa <em>ou</em> um chaveiro</h2><span class="price">R$ 30</span></div>
-      <span class="action">Pagar com Pix <span class="arrow" aria-hidden="true">↗</span></span>
+    <a class="choice" href="#custom-pix-form" data-pix-amount="35">
+      <div class="row"><h2>Uma rosa <em>ou</em> um chaveiro</h2><span class="price">R$ 35</span></div>
+      <span class="action">Gerar Pix de R$ 35 <span class="arrow" aria-hidden="true">↗</span></span>
     </a>
-    <a class="choice combo" href="https://nubank.com.br/cobrar/elcug4/6b13422c-869c-4488-b5a3-5ab5d4b0fe6e">
-      <div class="row"><h2>Uma rosa <em>e</em> um chaveiro</h2><span class="price">R$ 50</span></div>
-      <span class="action">Pagar com Pix <span class="arrow" aria-hidden="true">↗</span></span>
+    <a class="choice combo" href="#custom-pix-form" data-pix-amount="60">
+      <div class="row"><h2>Uma rosa <em>e dois chaveiros</em></h2><span class="price">R$ 60</span></div>
+      <span class="action">Gerar Pix de R$ 60 <span class="arrow" aria-hidden="true">↗</span></span>
     </a>
   </div>
   <section class="custom-pix" aria-labelledby="custom-pix-title">
-    <h2 id="custom-pix-title">Quer contribuir com outro valor?</h2>
-    <p>Digite o valor para gerar um QR Pix e um código copia e cola.</p>
+    <h2 id="custom-pix-title">Pix por outro valor</h2>
+    <p>Escolha uma opção acima ou digite outro valor para gerar o QR Pix.</p>
     <form id="custom-pix-form">
       <label class="sr-only" for="custom-pix-amount">Valor em reais</label>
       <input id="custom-pix-amount" type="number" min="0.01" max="999999.99" step="0.01" inputmode="decimal" placeholder="Ex.: 25,00" required>
@@ -148,7 +148,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
       </div>
     </div>
   </section>
-  <p class="note">O link abre no Nubank. Pague por Pix de qualquer banco.<br>Recebedor: <strong>Lucas Heleno da Silva Ribeiro</strong>.</p>
+  <p class="note">Pague por Pix de qualquer banco usando o QR ou o código copia e cola.<br>Recebedor: <strong>Lucas Heleno da Silva Ribeiro</strong>.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -205,6 +205,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
     }
     feedback.textContent = '';
     result.hidden = false;
+    result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  document.querySelectorAll('[data-pix-amount]').forEach(option => {
+    option.addEventListener('click', event => {
+      event.preventDefault();
+      amountInput.value = option.dataset.pixAmount;
+      form.requestSubmit();
+    });
   });
 
   document.getElementById('custom-pix-copy').addEventListener('click', async () => {
