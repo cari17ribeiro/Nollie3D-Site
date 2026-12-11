@@ -2701,12 +2701,15 @@
                 <label class="mini-check"><input type="checkbox" id="flatFace"> <strong>Frente lisa em duas cores</strong></label>
                 <div id="flatOptions" hidden>
                     <p class="field-note">A frente que você vê ficará encostada na mesa. Desenho e fundo dividem a primeira camada.</p>
-                    <details><summary>Opções do arquivo 3MF</summary>
+                    <label class="field-label" for="flatProfile">Arquivo para sua impressora</label>
+                    <select id="flatProfile" aria-describedby="flatProfileHint">
+                        <option value="ender" selected>Ender-3 V3 SE · 0,4 mm · com pausa</option>
+                        <option value="generic">Outra impressora · configurar a troca no fatiador</option>
+                    </select>
+                    <p class="field-note" id="flatProfileHint" aria-live="polite"></p>
+                    <details><summary>Altura da primeira camada</summary>
                         <label class="field-label" for="flatLayer">Primeira camada no fatiador</label>
                         <select id="flatLayer"><option value="0.08">0,08 mm</option><option value="0.12">0,12 mm</option><option value="0.16">0,16 mm</option><option selected value="0.20">0,20 mm</option><option value="0.24">0,24 mm</option></select>
-                        <label class="field-label" for="flatProfile">Impressora</label>
-                        <select id="flatProfile"><option value="generic">Usar meu perfil no fatiador</option><option value="ender">Ender-3 V3 SE · bico 0,4 · troca manual M600</option></select>
-                        <p class="field-note">No seu perfil, use a altura acima e atribua um filamento a cada parte. Para troca manual, configure a pausa na mudança de filamento. O perfil Ender já inclui M600 para firmwares que aceitam esse comando.</p>
                     </details>
                 </div>
                 <label class="toggle-row">
@@ -5003,6 +5006,10 @@
                 return productMode === 'chaveiro' && document.getElementById('flatFace').checked;
             }
 
+            function usesManualEnderProfile() {
+                return document.getElementById('flatProfile').value === 'ender';
+            }
+
             let solidKernel;
             let kernelRequest;
             async function loadSolidKernel() {
@@ -5024,6 +5031,11 @@
                     document.getElementById('baseFilamentLabel').textContent = flat ? 'Cor do fundo' : 'Cor da base';
                 }
                 document.getElementById('flatOptions').hidden = !flat;
+                if (flat) {
+                    document.getElementById('flatProfileHint').textContent = usesManualEnderProfile()
+                        ? 'No OrcaSlicer, abra o 3MF como projeto e fatie. Comece com a cor do desenho. Na primeira camada, o comando M600 pede a cor do fundo.'
+                        : 'No seu fatiador, use a altura de primeira camada escolhida abaixo. Atribua um filamento ao desenho e outro ao fundo e configure a troca para sua impressora.';
+                }
                 document.getElementById('baseToggle').disabled = flat;
                 document.querySelector('#downloadBtn .lbl').textContent = flat ? 'Baixar 3MF colorido' : 'Baixar modelo';
                 syncKeychainRingHeight();
@@ -5043,6 +5055,7 @@
                 if (productMode === 'chaveiro') applyUpdateOnRelease();
             });
             document.getElementById('flatLayer').addEventListener('change', applyUpdateOnRelease);
+            document.getElementById('flatProfile').addEventListener('change', syncFlatControls);
             document.getElementById('productModeSelect').addEventListener('change', syncFlatControls);
 
             // Build once in millimeters, with the readable side facing the preview camera.
@@ -5149,6 +5162,8 @@
                     const profile = JSON.parse(document.getElementById('manualPreset').textContent);
                     profile.initial_layer_print_height = String(layer);
                     profile.filament_colour = colors;
+                    // M600 handles unloading and loading on this single-nozzle printer.
+                    profile.enable_prime_tower = '0';
                     entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
                     entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?><config><object id="4"><metadata key="name" value="Chaveiro"/><metadata key="extruder" value="2"/>${names.map((n,i)=>`<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('')}</object><plate><metadata key="plater_id" value="1"/><model_instance><metadata key="object_id" value="4"/><metadata key="instance_id" value="0"/></model_instance></plate></config>`});
                 }
@@ -5167,8 +5182,7 @@
                     const flat = exportGroup.userData.flat;
                     if (!flat) throw Error('Envie uma imagem com o desenho do chaveiro.');
                     const colors = [currentReliefMaterial, currentBaseMaterial].map(m => '#' + m.color.getHexString().toUpperCase());
-                    const manual = document.getElementById('flatProfile').value === 'ender';
-                    blob = new Blob([makeFlatFile(flat, colors, manual)], {type:'model/3mf'});
+                    blob = new Blob([makeFlatFile(flat, colors, usesManualEnderProfile())], {type:'model/3mf'});
                 } else {
                     blob = new Blob([new STLExporter().parse(exportGroup, {binary:true})], {type:'application/octet-stream'});
                 }
@@ -5194,7 +5208,9 @@
                 const keychainName = sanitize(document.getElementById('keychainNameInput')?.value || '');
                 const nameParts = [customerName, keychainName].filter(Boolean);
 
-                return (nameParts.length ? nameParts.join('_') : 'modelo_vetorizado') + (flatActive() ? '.3mf' : '.stl');
+                const stem = nameParts.join('_') || 'modelo_vetorizado';
+                if (!flatActive()) return stem + '.stl';
+                return stem + (usesManualEnderProfile() ? '_Ender3V3SE_troca-manual.3mf' : '_geometria.3mf');
             }
 
             function hasRequiredStlNames() {
