@@ -737,7 +737,13 @@ main{
 .generators-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:20px}
 .generators-heading h2{font-size:clamp(1.65rem,3vw,2.25rem);line-height:1.15}
 .generators-heading p{color:var(--ink-soft);font-size:.92rem;max-width:390px}
-.generators-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.generators-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.generator-card.chapado .generator-card-icon{background:#f8dfb6;color:#a84820}
+.generator-card.chapado .generator-new{background:#1f6f68;color:#fffdf7;letter-spacing:.3px}
+@media(min-width:1201px) and (max-width:1330px){#siteHeader .logo-text small{display:none}#siteHeader .generator-link-icon{display:none}}
+@media(min-width:901px) and (max-width:1100px){.generators-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.generator-card{grid-column:span 2}.generator-card:nth-child(-n+2){grid-column:span 3}}
+@media(min-width:381px) and (max-width:900px){.generator-card.natal{grid-column:1/-1}.generator-card.natal .generator-card-icon{margin-bottom:8px}}
+@media(min-width:381px) and (max-width:480px){.generator-card.chapado .generator-new{font-size:.56rem;padding:3px 6px;right:8px}}
 .generator-card{display:flex;flex-direction:column;align-items:flex-start;position:relative;padding:22px 20px;border:1.5px solid var(--paper-edge);border-radius:var(--radius);background:var(--paper);text-decoration:none;box-shadow:0 5px 16px var(--shadow-soft);transition:transform .2s,border-color .2s,box-shadow .2s}
 .generator-card:hover{transform:translateY(-4px);border-color:var(--orange);box-shadow:0 9px 22px var(--shadow-soft)}
 .generator-card:focus-visible{outline:3px solid var(--teal);outline-offset:4px}
@@ -802,7 +808,8 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
       <li><a href="#modelos" class="nav-link" data-target="modelos">Modelos</a></li>
       <li><a href="#ideia" class="nav-link" data-target="ideia">Sua Ideia</a></li>
       <li class="nav-divider" aria-hidden="true"></li>
-          <li><a href="personalizar.html#chaveiros-chapados" class="nav-link generator-link"><i class="fa-solid fa-cube generator-link-icon" aria-hidden="true"></i>Chaveiros Chapados<span class="generator-tag">gerador</span></a></li>
+          <li><a href="personalizar.html?v=chaveiros2#chaveiros-em-relevo" class="nav-link generator-link"><i class="fa-solid fa-layer-group generator-link-icon" aria-hidden="true"></i>Chaveiros em relevo<span class="generator-tag">gerador</span></a></li>
+          <li><a href="personalizar.html?v=chaveiros2#chaveiros-chapados" class="nav-link generator-link"><i class="fa-solid fa-palette generator-link-icon" aria-hidden="true"></i>Chaveiros chapados<span class="generator-tag">gerador</span></a></li>
           <li><a href="personalizar.html#porta-batons" class="nav-link generator-link"><i class="fa-solid fa-cube generator-link-icon" aria-hidden="true"></i>Porta-batons<span class="generator-tag">gerador</span></a></li>
           <li><a href="personalizar.html#quebra-cabecas" class="nav-link generator-link"><i class="fa-solid fa-puzzle-piece generator-link-icon" aria-hidden="true"></i>Quebra-cabeças<span class="generator-tag">gerador</span></a></li>
           <li><a href="bolinha-de-natal.html" class="nav-link generator-link"><i class="fa-solid fa-tree generator-link-icon" aria-hidden="true"></i>Bola de Natal<span class="generator-tag">gerador</span></a></li>
@@ -820,8 +827,8 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 <div class="generator-guide" id="generatorGuide" role="status" aria-live="polite">
   <div class="generator-guide-bubble">
     <button type="button" class="generator-guide-close" id="generatorGuideClose" aria-label="Fechar dica">✕</button>
-    🖨️✨ <strong>Os geradores 3D ficam aqui!</strong><br>
-    Toca no menu e acessa <em>Chaveiros Chapados</em>, <em>Porta-batons</em>, <em>Quebra-cabeças</em> ou <em>Bola de Natal</em> pra personalizar o seu.
+    ✨ <strong>Crie seu personalizado!</strong><br>
+    Abra o menu para fazer um chaveiro <em>em relevo</em> ou <em>chapado em até 4 cores</em> e conhecer os outros geradores.
   </div>
   <div class="generator-guide-arrow" aria-hidden="true"></div>
 </div>
@@ -873,11 +880,18 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
       <p>Escolha um gerador, personalize e acompanhe a prévia em 3D.</p>
     </div>
     <div class="generators-grid">
-      <a class="generator-card reveal" href="personalizar.html#chaveiros-chapados">
-        <span class="generator-card-icon" aria-hidden="true"><i class="fa-solid fa-key"></i></span>
-        <h3>Chaveiros Chapados</h3>
-        <p>Seu desenho ou nome em um chaveiro com a sua cara.</p>
-        <span class="generator-card-cta">Personalizar <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+      <a class="generator-card reveal" href="personalizar.html?v=chaveiros2#chaveiros-em-relevo">
+        <span class="generator-card-icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+        <h3>Chaveiros em relevo</h3>
+        <p>O desenho fica acima da base. Ajuste a altura e escolha as cores de cada parte.</p>
+        <span class="generator-card-cta">Criar em relevo <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+      </a>
+      <a class="generator-card chapado reveal d1" href="personalizar.html?v=chaveiros2#chaveiros-chapados">
+        <span class="generator-new">Até 4 cores</span>
+        <span class="generator-card-icon" aria-hidden="true"><i class="fa-solid fa-palette"></i></span>
+        <h3>Chaveiros chapados</h3>
+        <p>Frente lisa com todas as cores no mesmo nível. Escolha também a cor do verso.</p>
+        <span class="generator-card-cta">Criar chapado <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
       </a>
       <a class="generator-card reveal d1" href="personalizar.html#porta-batons">
         <span class="generator-card-icon" aria-hidden="true"><i class="fa-solid fa-cubes-stacked"></i></span>

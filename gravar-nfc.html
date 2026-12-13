@@ -376,7 +376,12 @@
             }
             .back-link:hover{ text-decoration:underline; }
 
-/* Navegação dos quatro geradores: mesma ordem e espaçamento em todo o site. */
+/* Navegação dos geradores */
+@media(min-width:801px) and (max-width:960px){
+  .nollie-header .nollie-nav{gap:0}
+  .nollie-header .nollie-nav .nav-divider{display:none}
+  .nollie-header .nollie-nav a{padding-inline:5px;font-size:clamp(.67rem,1.31vw,.78rem)}
+}
 @media(min-width:801px){
   .nollie-header{gap:24px}
   .nollie-header .logo{min-width:0;flex-shrink:0}
@@ -387,7 +392,7 @@
   .nollie-nav{gap:1px}
   .nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{padding-left:8px;padding-right:8px}
 }
-@media(min-width:801px) and (max-width:1090px){
+@media(min-width:801px) and (max-width:1210px){
   .nollie-header{padding:0 12px;gap:12px}
   .nollie-header .logo-text{display:none}
   .nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{font-size:.78rem;padding-left:6px;padding-right:6px}
@@ -428,7 +433,8 @@
                 <a href="index.html#modelos" class="home-anchor-link">Modelos</a>
                 <a href="index.html#ideia" class="home-anchor-link">Sua Ideia</a>
                 <span class="nav-divider" aria-hidden="true"></span>
-                <a href="personalizar.html#chaveiros-chapados" class="generator-tab">Chaveiros Chapados</a>
+                <a class="generator-tab" href="personalizar.html?v=chaveiros2#chaveiros-em-relevo">Chaveiros em relevo</a>
+                <a class="generator-tab" href="personalizar.html?v=chaveiros2#chaveiros-chapados">Chaveiros chapados</a>
                 <a href="personalizar.html#porta-batons" class="generator-tab">Porta-batons</a>
                 <a href="personalizar.html#quebra-cabecas" class="generator-tab">Quebra-cabeças</a>
                 <a href="bolinha-de-natal.html" class="generator-tab">Bola de Natal</a>
@@ -450,7 +456,7 @@
         </nav>
 
         <div class="nfc-page-wrap">
-            <a href="personalizar.html" class="back-link">← Voltar para o gerador</a>
+            <a href="personalizar.html?v=chaveiros2#chaveiros-em-relevo" class="back-link">← Voltar para o gerador</a>
 
             <div class="nfc-hero">
                 <span class="nfc-hero-badge">📲 Chaveiro com NFC</span>

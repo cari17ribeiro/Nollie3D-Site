@@ -944,7 +944,7 @@ details{margin-top:12px;border-top:1px dashed var(--border-soft);padding-top:8px
 :focus-visible{outline:2px solid var(--accent-teal-dark);outline-offset:3px}
 #view:focus-visible{outline-offset:-3px}
 @media(min-width:801px) and (max-width:1390px){.nollie-header{padding:0 20px}.nollie-header .logo{min-width:0}.nollie-nav{position:static;transform:none;margin-left:auto;gap:1px}.nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{padding-left:8px;padding-right:8px}}
-@media(min-width:801px) and (max-width:1090px){.nollie-header{padding:0 12px}.nollie-header .logo-text{display:none}.nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{font-size:.78rem;padding-left:6px;padding-right:6px}.nollie-nav .nav-divider{margin:0 2px}.nollie-header .logo img{width:38px;height:38px}}
+@media(min-width:801px) and (max-width:1210px){.nollie-header{padding:0 12px}.nollie-header .logo-text{display:none}.nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{font-size:.78rem;padding-left:6px;padding-right:6px}.nollie-nav .nav-divider{margin:0 2px}.nollie-header .logo img{width:38px;height:38px}}
 @media(max-width:800px){
  .nollie-header{height:var(--nav-h);z-index:40}.nollie-header .logo img{width:38px;height:38px}
  .preview-area{inset:calc(var(--nav-h) + 6px) 5px calc(var(--order-h) + 8px)}
@@ -968,7 +968,12 @@ details{margin-top:12px;border-top:1px dashed var(--border-soft);padding-top:8px
 .calibration-steps i{display:block;height:27px;margin-bottom:4px;border:1px solid var(--border-soft);border-radius:4px}
 .lighting-note{position:absolute;top:8px;left:50%;transform:translateX(-50%);max-width:90%;padding:5px 9px;border-radius:9px;background:#fffaf0dc;color:#735739;font:600 11px 'Nunito',sans-serif;text-align:center;pointer-events:none}
 
-/* Navegação dos quatro geradores: mesma ordem e espaçamento em todo o site. */
+/* Navegação dos geradores */
+@media(min-width:801px) and (max-width:960px){
+  .nollie-header .nollie-nav{gap:0}
+  .nollie-header .nollie-nav .nav-divider{display:none}
+  .nollie-header .nollie-nav a{padding-inline:5px;font-size:clamp(.67rem,1.31vw,.78rem)}
+}
 @media(min-width:801px){
   .nollie-header{gap:24px}
   .nollie-header .logo{min-width:0;flex-shrink:0}
@@ -1047,7 +1052,8 @@ details{margin-top:12px;border-top:1px dashed var(--border-soft);padding-top:8px
                     >Sua Ideia</a
                 >
                 <span class="nav-divider" aria-hidden="true"></span>
-                <a class="generator-tab" href="personalizar.html#chaveiros-chapados">Chaveiros Chapados</a>
+                <a class="generator-tab" href="personalizar.html?v=chaveiros2#chaveiros-em-relevo">Chaveiros em relevo</a>
+                <a class="generator-tab" href="personalizar.html?v=chaveiros2#chaveiros-chapados">Chaveiros chapados</a>
                 <a class="generator-tab" href="personalizar.html#porta-batons">Porta-batons</a>
                 <a class="generator-tab" href="personalizar.html#quebra-cabecas">Quebra-cabeças</a>
                 <a href="#bolinha" class="generator-tab active" aria-current="page">Bola de Natal</a>

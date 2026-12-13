@@ -114,9 +114,7 @@
             .cart-badge { cursor: default; color: var(--text-muted); }
             .user-btn:hover { color: var(--accent-orange-dark); }
 
-            /* Botão que mostra/oculta o painel de opções — só aparece no celular
-               (ver media query mais abaixo), pra deixar o modelo visível por
-               padrão em telas pequenas, sem o painel tampando tudo. */
+            /* Controle do painel de opções no celular. */
             .panel-toggle-btn {
                 display: none;
                 align-items: center; justify-content: center;
@@ -775,8 +773,7 @@
                 }
                 .user-btn { font-size: 11.5px; }
 
-                /* Painel de opções vira um overlay compacto,
-                   escondido por padrão (ver JS) pra não tampar o modelo. */
+                /* No celular o painel é recolhível para liberar a prévia. */
                 #ui-container {
                     left: 8px; right: 8px;
                     width: auto;
@@ -889,7 +886,6 @@
             .nollie-nav .generator-tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:13px;height:5px;background:#e3a73b;border-radius:4px;}
             .nollie-nav .nfc-tab-link{color:#22827D;text-decoration:none;font-family:'Nunito',sans-serif;font-weight:800;font-size:.88rem;padding:28px 14px 20px;position:relative;white-space:nowrap;}
             .nollie-nav .nfc-tab-link:hover{color:#166b66;}
-            .product-mode-picker{display:none;}
             .nollie-actions{margin-left:auto;display:flex;gap:10px;}
             .nollie-icon{width:42px;height:42px;border-radius:50%;border:2px solid #241a12;background:#fffdf7;color:#241a12;font:700 1.25rem/1 'Nunito',sans-serif;display:grid;place-items:center;cursor:pointer;}
             .nollie-icon:hover{background:#e8622c;color:#fff;border-color:#c34c1d;}
@@ -945,7 +941,66 @@
                 }
             }
 
-/* Navegação dos quatro geradores: mesma ordem e espaçamento em todo o site. */
+/* Navegação dos geradores */
+@media(min-width:801px) and (max-width:960px){
+  .nollie-header .nollie-nav{gap:0}
+  .nollie-header .nollie-nav .nav-divider{display:none}
+  .nollie-header .nollie-nav a{padding-inline:5px;font-size:clamp(.67rem,1.31vw,.78rem)}
+}
+#keychainLinks:not([hidden]) {
+    display:grid;grid-template-columns:1fr 1.22fr;gap:4px;padding:4px;
+    margin:10px 0 14px;background:#f4e5c6;border-radius:14px;
+}
+#keychainLinks a {
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    color:#63432b;font-weight:800;font-size:13px;min-height:38px;
+    text-decoration:none;border-radius:10px;line-height:1.15;
+}
+#keychainLinks a:hover {background:#fff8e8}
+#keychainLinks a.active {color:white;background:#196e66;box-shadow:0 2px 4px #3a241e25}
+#exampleArt {
+    margin:8px 0 0;width:100%;border:1px solid #90beb3;border-radius:10px;
+    background:#fffdf7;color:#176a62;cursor:pointer;padding:9px;
+    font:800 13px 'Nunito',sans-serif;
+}
+#exampleArt:hover {background:#e1f2ec}
+#exampleArt:focus-visible,#keychainLinks a:focus-visible {outline:3px solid #c34c1d;outline-offset:1px}
+/* Reserve a área da prévia entre o painel e a barra de pedido. */
+body.has-keychain-art #canvas-container {
+    position:fixed;inset:78px 0 var(--order-h) 380px;width:auto;height:auto;
+}
+@media(max-width:800px){
+    .nollie-header{height:var(--nav-h);z-index:60}
+    .nollie-header .nollie-nav{max-height:calc(100dvh - var(--nav-h));overflow-y:auto}
+    .nollie-header .panel-toggle-btn[aria-expanded=false] {width:auto;padding:0 12px;border-radius:20px;font:800 13px 'Nunito',sans-serif}
+    body:is([data-generator=chapado],[data-generator=relevo]) #ui-container {
+        max-height:65vh;max-height:min(65dvh,calc(100dvh - var(--nav-h) - var(--order-h) - 12px));
+    }
+    body.has-keychain-art {--panel-height:35vh}
+    @supports (height:1dvh) {
+        body.has-keychain-art {--panel-height:35dvh}
+    }
+    body.has-keychain-art:is([data-generator=chapado],[data-generator=relevo]) #ui-container {max-height:var(--panel-height)}
+    body.has-keychain-art #canvas-container {inset:var(--nav-h) 0 var(--order-h)}
+    body.has-keychain-art #ui-container:not(.panel-collapsed) ~ #canvas-container {
+        top:calc(var(--nav-h) + var(--panel-height) + 8px)
+    }
+    body:is([data-generator=chapado],[data-generator=relevo]) :is(#desktopSpeedHint,#backHomeHint){display:none!important}
+    #keychainLinks:not([hidden]) {margin:6px 0 9px}
+    #keychainLinks a {min-height:36px}
+    #exampleArt {margin-top:6px}
+}
+@media(max-width:800px) and (max-height:470px) {
+    body.has-keychain-art {--panel-height:29vh}
+}
+@media(max-width:520px){
+    #orderBar{gap:6px;padding-inline:8px}
+    .order-info{max-width:26vw}
+    .order-label{line-height:1.1}
+    .order-actions{min-width:0;gap:5px}
+    .order-actions button{min-width:0;white-space:normal;line-height:1.1;padding:9px 4px}
+}
+
 @media(min-width:801px){
   .nollie-header{gap:24px}
   .nollie-header .logo{min-width:0;flex-shrink:0}
@@ -956,7 +1011,7 @@
   .nollie-nav{gap:1px}
   .nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{padding-left:8px;padding-right:8px}
 }
-@media(min-width:801px) and (max-width:1090px){
+@media(min-width:801px) and (max-width:1210px){
   .nollie-header{padding:0 12px;gap:12px}
   .nollie-header .logo-text{display:none}
   .nollie-nav a,.nollie-nav .generator-tab,.nollie-nav .nfc-tab-link{font-size:.78rem;padding-left:6px;padding-right:6px}
@@ -1235,19 +1290,10 @@
                     >Sua Ideia</a
                 >
                 <span class="nav-divider" aria-hidden="true"></span>
-                <button
-                    type="button"
-                    class="generator-tab active"
-                    data-mode="chaveiro"
-                >
-                    Chaveiros Chapados
-                </button>
-                <button type="button" class="generator-tab" data-mode="lipbalm">
-                    Porta-batons
-                </button>
-                <button type="button" class="generator-tab" data-mode="puzzle">
-                    Quebra-cabeças
-                </button>
+                <a class="generator-tab" href="#chaveiros-em-relevo" data-mode="relevo">Chaveiros em relevo</a>
+                <a class="generator-tab" href="#chaveiros-chapados" data-mode="chapado">Chaveiros chapados</a>
+                <a class="generator-tab" href="#porta-batons" data-mode="lipbalm">Porta-batons</a>
+                <a class="generator-tab" href="#quebra-cabecas" data-mode="puzzle">Quebra-cabeças</a>
                 <a href="bolinha-de-natal.html" class="generator-tab">Bola de Natal</a>
                 <span class="nav-divider" aria-hidden="true"></span>
                 <a href="gravar-nfc.html" class="nfc-tab-link">📲 Gravar NFC</a>
@@ -1305,60 +1351,22 @@
             <h1 class="panel-title">✨ Personalize seu chaveiro ✨</h1>
             <p class="panel-sub">Escolha uma arte para o seu chaveiro.</p>
 
-            <div class="option-group product-mode-picker">
-                <span class="card-heading">🧩 Tipo de produto:</span>
-                <div class="mini-guide">
-                    <span class="mini-guide-icon">🧭</span
-                    ><span
-                        >Isso define o formato final da peça:
-                        <strong>chaveiro</strong> (chapado, liso, com fundo),
-                        <strong>porta-batom</strong> (cilíndrico, rosqueável) ou
-                        <strong>quebra-cabeça</strong> (várias peças que se
-                        encaixam). Escolha primeiro — as opções abaixo mudam de
-                        acordo com o tipo.</span
-                    >
-                </div>
-                <select
-                    id="productModeSelect"
-                    style="width:100%; padding:9px; border-radius:9px; border:1px solid var(--border-soft-2); margin-top:6px; font-family:'Nunito',sans-serif; font-size:14px;"
-                >
-                    <option value="chaveiro">🔑 Chaveiro (chapado)</option>
-                    <option value="lipbalm">
-                        💄 Porta-batom (cilíndrico rosqueável)
-                    </option>
-                    <option value="puzzle">
-                        🧩 Quebra-cabeça (peças que se encaixam)
-                    </option>
-                </select>
-                <div
-                    class="toggle-hint"
-                    id="lipbalmModeHint"
-                    style="display:none;"
-                >
-                    As partes pretas da imagem viram um relevo enrolado ao redor
-                    do potinho cilíndrico, como num vidro ou tubo decorado.
-                </div>
-            </div>
+            <nav id="keychainLinks" aria-label="Geradores de chaveiros">
+                <a href="#chaveiros-em-relevo" data-mode="relevo">Em relevo</a>
+                <a href="#chaveiros-chapados" data-mode="chapado">Chapado · até 4 cores</a>
+            </nav>
 
             <div class="option-group">
                 <span class="card-heading">🖼️ Envie sua imagem</span>
-                <div id="flatModeSwitch">
-                    <label class="mini-check"><input type="checkbox" id="flatFace"> <strong>Frente lisa · até 4 cores</strong></label>
-                </div>
                 <div class="mini-guide" id="imageModeGuide">
-                    <span class="mini-guide-icon">⚫⚪</span
-                    ><span
-                        >Partes <strong>pretas</strong> da imagem viram relevo
-                        saliente na peça; partes <strong>brancas</strong> ficam
-                        lisas/planas. Envie em preto e branco puro (sem cinza)
-                        para um resultado mais limpo.</span
-                    >
+                    <span>Envie uma arte em preto e branco. O preto vira relevo e o branco fica na base.</span>
                 </div>
                 <div class="upload-area">
                     <label class="upload-btn" for="imageInput"
                         >📤 Escolher arquivo</label
                     >
                     <input type="file" id="imageInput" accept="image/*" />
+                    <button type="button" id="exampleArt" hidden>Usar arte de exemplo</button>
                     <span class="upload-filename" id="uploadFileName"
                         >Nenhum arquivo selecionado</span
                     >
@@ -3412,10 +3420,11 @@
                 </div>
             </div>
 
-            <div id="loading">
-                <span class="loading-spinner" aria-hidden="true"></span
-                ><span id="loadingText">Preparando seu modelo…</span>
-            </div>
+        </div>
+
+        <div id="loading" role="status">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <span id="loadingText">Preparando seu modelo…</span>
         </div>
 
         <div id="mascotDock">
@@ -3508,7 +3517,7 @@
                     recuperá-lo e será necessário gerar o arquivo novamente.
                 </div>
                 <p>
-                    1. Clique em <strong>Baixar modelo agora</strong>.<br />2. No
+                    1. Baixe o arquivo pelo botão abaixo.<br />2. No
                     WhatsApp, anexe o arquivo
                     <strong id="orderStlFileName">modelo_vetorizado.stl</strong>
                     junto desta mensagem.
@@ -4022,9 +4031,16 @@
                 return { canvas: puzzleClipCanvas, ctx: puzzleClipCtx };
             }
 
-            // --- Modo "Porta-batom" (cilíndrico rosqueável) ---
-            // 'chaveiro' = peça chapada tradicional | 'lipbalm' = potinho cilíndrico com tampa
-            let productMode = 'chaveiro';
+            // Os atalhos públicos e os botões do painel abrem o mesmo gerador.
+            const generatorRoutes = new Map([
+                ['#chaveiros-em-relevo', 'relevo'],
+                ['#chaveiros-chapados', 'chapado'],
+                ['#porta-batons', 'lipbalm'],
+                ['#quebra-cabecas', 'puzzle']
+            ]);
+            function modeForLocation() { return generatorRoutes.get(location.hash) || 'relevo'; }
+            let productMode = modeForLocation();
+            function isKeychain() { return productMode === 'relevo' || productMode === 'chapado'; }
             let lbCapHeightUserSet = false; // vira true assim que o usuário mexe no slider manualmente; até lá, a tampa do batom fica travada na menor altura possível
             let cachedUploadedImage = null; // <img> bruta enviada, usada para "enrolar" o relevo no cilindro
             let cachedTextureImage = null;  // <img> opcional usada só para preencher o espaço vazio ao redor do desenho principal
@@ -4060,15 +4076,26 @@
             // ocupa a thread principal imediatamente após o display:flex — daí a
             // sensação de "não aparece nada até a função terminar", especialmente
             // em celulares mais lentos.
+            let renderRevision = 0;
             function runHeavyWithLoading(message, fn) {
+                const revision = ++renderRevision;
                 document.getElementById('loadingText').textContent = message;
                 loadingDiv.style.display = 'flex';
-                setTimeout(() => {
+                setTimeout(async () => {
                     try {
-                        fn();
+                        if (revision !== renderRevision) return;
+                        if (flatActive() && !solidKernel) await loadSolidKernel();
+                        if (revision === renderRevision) fn();
+                    } catch (error) {
+                        if (revision !== renderRevision) return;
+                        console.error(error);
+                        clearActiveModel();
+                        alert('Não foi possível preparar o modelo. Tente carregar a imagem novamente.');
                     } finally {
-                        loadingDiv.style.display = 'none';
-                        document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
+                        if (revision === renderRevision) {
+                            loadingDiv.style.display = 'none';
+                            document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
+                        }
                     }
                 }, 50);
             }
@@ -4276,31 +4303,95 @@
                 runModelUpdate();
             };
 
-            document.getElementById('imageInput').addEventListener('change', function(e) {
-                const file = e.target.files[0];
-                if (!file) return;
-                document.getElementById('loadingText').textContent = 'Lendo sua imagem...';
-                loadingDiv.style.display = 'flex';
+            function prepareCurrentArtwork() {
+                document.body.classList.toggle('has-keychain-art', isKeychain() && !!cachedUploadedImage);
+                updateRendererSize();
+                if (!cachedUploadedImage) return;
+                runHeavyWithLoading('Preparando seu modelo…', () => {
+                    if (productMode === 'lipbalm') createLipBalmModel(true);
+                    else if (productMode === 'puzzle') createPuzzleModel(true);
+                    else processImagePrecision(cachedUploadedImage);
+                });
+            }
 
-                const reader = new FileReader();
-                reader.onload = function(event) {
+            function resetArtworkCache() {
+                clearTimeout(debounceTimer);
+                cachedSmoothBase = [];
+                cachedSmoothRelief = [];
+                cachedWidth = cachedHeight = cachedObjPxWidth = cachedObjPxHeight = 0;
+                cachedNfcCenter = lastNfcMinAllowedMm = null;
+                cachedLipbalmMask = null;
+                clearActiveModel();
+            }
+
+            function useArtwork(img, name) {
+                cachedUploadedImage = img;
+                document.getElementById('uploadFileName').textContent = name;
+                if (flatActive()) flatArt = null;
+                if (productMode === 'puzzle') adaptPuzzleToImageAspect(img);
+                resetArtworkCache();
+                prepareCurrentArtwork();
+                if (flatActive() && mobileLayoutQuery.matches) {
+                    const panel = uiContainer.getBoundingClientRect();
+                    const colors = document.getElementById('flatOptions').getBoundingClientRect();
+                    uiContainer.scrollTop += colors.top - panel.top - 8;
+                }
+            }
+
+            document.getElementById('imageInput').addEventListener('change', async event => {
+                const file = event.target.files[0];
+                if (!file) return;
+                event.target.value = '';
+                const revision = ++renderRevision;
+                const url = URL.createObjectURL(file);
+                document.getElementById('loadingText').textContent = 'Lendo sua imagem…';
+                loadingDiv.style.display = 'flex';
+                try {
                     const img = new Image();
-                    img.onload = function() {
-                        cachedUploadedImage = img;
-                        flatArt = null;
-                        document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
-                        if (productMode === 'lipbalm') {
-                            setTimeout(() => createLipBalmModel(true), 50);
-                        } else if (productMode === 'puzzle') {
-                            adaptPuzzleToImageAspect(img);
-                            setTimeout(() => createPuzzleModel(true), 50);
-                        } else {
-                            runHeavyWithLoading('Preparando seu modelo…', () => processImagePrecision(img));
-                        }
-                    };
-                    img.src = event.target.result;
-                };
-                reader.readAsDataURL(file);
+                    img.src = url;
+                    await img.decode();
+                    if (revision === renderRevision) useArtwork(img, file.name);
+                } catch (error) {
+                    if (revision === renderRevision) {
+                        loadingDiv.style.display = 'none';
+                        alert('Não consegui ler essa imagem. Tente um arquivo PNG ou JPG.');
+                    }
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            });
+
+            // A mesma ilustração permite comparar os acabamentos antes do envio.
+            document.getElementById('exampleArt').addEventListener('click', () => {
+                if (!isKeychain()) return;
+                const sample = document.createElement('canvas');
+                sample.width = sample.height = 400;
+                const ctx = sample.getContext('2d');
+                const paint = slot => { ctx.fillStyle = flatStock[slot].cor; };
+                for (const [radius, slot] of [[184, 0], [164, 1]]) {
+                    paint(slot);
+                    ctx.beginPath();
+                    ctx.arc(200, 200, radius, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+                paint(flatActive() ? 2 : 0);
+                ctx.beginPath();
+                ctx.moveTo(200, 302);
+                ctx.bezierCurveTo(158, 265, 80, 219, 100, 157);
+                ctx.bezierCurveTo(113, 115, 173, 110, 200, 153);
+                ctx.bezierCurveTo(227, 110, 287, 115, 300, 157);
+                ctx.bezierCurveTo(320, 219, 242, 265, 200, 302);
+                ctx.fill();
+                paint(flatActive() ? 3 : 0);
+                for (const [x,y] of [[200, 87], [109, 278], [291, 278]]) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, y - 26);
+                    ctx.lineTo(x + 18, y);
+                    ctx.lineTo(x, y + 26);
+                    ctx.lineTo(x - 18, y);
+                    ctx.fill();
+                }
+                useArtwork(sample, 'Exemplo · Coração');
             });
 
             // Upload da textura de preenchimento opcional (modo porta-batom) —
@@ -4323,7 +4414,7 @@
                         if (fnameEl) fnameEl.textContent = file.name;
                         if (clearBtn) clearBtn.style.display = 'block';
                         if (scaleGroup) scaleGroup.style.display = 'block';
-                        if (willRebuild) {
+                        if (willRebuild && productMode === 'lipbalm') {
                             runHeavyWithLoading('Aplicando textura...', () => createLipBalmModel(false));
                         }
                     };
@@ -4904,19 +4995,25 @@
             function updateProductModeUI() {
                 const isLipbalm = productMode === 'lipbalm';
                 const isPuzzle = productMode === 'puzzle';
-                const isChaveiroOnly = !isLipbalm && !isPuzzle;
-                document.getElementById('flatModeSwitch').hidden = !isChaveiroOnly;
-                document.querySelectorAll('.generator-tab[data-mode]').forEach(tab => {
-                    tab.classList.toggle('active', tab.dataset.mode === productMode);
+                const isChaveiroOnly = isKeychain();
+                document.body.dataset.generator = productMode;
+                document.getElementById('keychainLinks').hidden = !isChaveiroOnly;
+                document.getElementById('exampleArt').hidden = !isChaveiroOnly;
+                document.querySelectorAll('a[data-mode]').forEach(tab => {
+                    const selected = tab.dataset.mode === productMode;
+                    tab.classList.toggle('active', selected);
+                    if (selected) tab.setAttribute('aria-current', 'page');
+                    else tab.removeAttribute('aria-current');
                 });
-                const panelTitle = document.querySelector('.panel-title');
-                if (panelTitle) panelTitle.textContent = isLipbalm
-                    ? 'Personalize seu porta-batom'
-                    : isPuzzle
-                    ? 'Personalize seu quebra-cabeça'
-                    : 'Personalize seu chaveiro';
+                const title = {
+                    relevo: 'Chaveiro em relevo',
+                    chapado: 'Chaveiro chapado',
+                    lipbalm: 'Personalize seu porta-batom',
+                    puzzle: 'Personalize seu quebra-cabeça'
+                }[productMode];
+                document.querySelector('.panel-title').textContent = title;
+                document.title = title + ' | Nollie3D';
                 document.getElementById('lipbalmGroup').style.display = isLipbalm ? 'block' : 'none';
-                document.getElementById('lipbalmModeHint').style.display = isLipbalm ? 'block' : 'none';
                 document.getElementById('puzzleGroup').style.display = isPuzzle ? 'block' : 'none';
                 const nameLabel = document.getElementById('keychainNameLabel');
                 if (nameLabel) nameLabel.textContent = isLipbalm
@@ -4950,50 +5047,75 @@
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo ao redor do potinho.'
                     : isPuzzle
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo em cima das peças do quebra-cabeça.'
-                    : 'Escolha uma arte em preto e branco ou ative a frente lisa para usar até 4 cores.';
+                    : flatActive()
+                    ? 'Frente lisa com até 4 cores, todas na primeira camada.'
+                    : 'Escolha as cores da base e do desenho e ajuste a altura do relevo.';
+                syncFlatControls();
             }
 
-            document.getElementById('productModeSelect').addEventListener('change', (e) => {
-                // A câmera bloqueada da comparação pertence ao modelo que está
-                // saindo. Libera-a antes de trocar a geometria para que os controles
-                // da próxima aba não fiquem desativados ou mirando o eixo anterior.
-                const restoreCoinComparison = coinEnabled;
-                if (restoreCoinComparison) deactivateCoinComparison();
-                productMode = e.target.value;
-                if (productMode !== 'lipbalm') closeLipbalmFitPreview();
-                clearActiveModel();
-                updateProductModeUI();
-                if (productMode === 'lipbalm' && cachedUploadedImage) {
-                    runHeavyWithLoading('Atualizando modelo...', () => createLipBalmModel(true));
-                } else if (productMode === 'chaveiro') {
-                    resetToDefaultCameraView();
-                    if (cachedUploadedImage) {
-                        runHeavyWithLoading('Atualizando modelo...', () => processImagePrecision(cachedUploadedImage));
-                    }
-                } else if (productMode === 'puzzle') {
-                    resetToDefaultCameraView();
-                    if (cachedUploadedImage) {
-                        runHeavyWithLoading('Atualizando modelo...', () => createPuzzleModel(true));
-                    }
-                }
-                if (restoreCoinComparison && mainWrapper) activateCoinComparison();
-            });
-            document.querySelectorAll('.generator-tab[data-mode]').forEach(tab => {
-                tab.addEventListener('click', () => {
-                    const productModeSelect = document.getElementById('productModeSelect');
-                    productModeSelect.value = tab.dataset.mode;
-                    productModeSelect.dispatchEvent(new Event('change'));
-                });
-            });
-            const modeFromHash = location.hash === '#porta-batons' ? 'lipbalm'
-                : location.hash === '#chaveiros-chapados' ? 'chaveiro'
-                : location.hash === '#quebra-cabecas' ? 'puzzle' : null;
-            if (modeFromHash) {
-                const productModeSelect = document.getElementById('productModeSelect');
-                productModeSelect.value = modeFromHash;
-                productMode = modeFromHash;
+            // Os geradores usam o mesmo visor. Cada um conserva seu desenho e os
+            // valores dos controles compartilhados só enquanto esta página está aberta.
+            const drafts = new Map();
+            const sharedFields = Array.from(document.querySelectorAll(
+                '#keychainSizeGroup input, #keychainRingGroup input, #keychainNfcGroup input, ' +
+                '#keychainBaseHeightGroup input, #keychainReliefGroup input, #keychainBaseGroup input, ' +
+                '#keychainNameInput, #orderQtyInput, #orderQtyRange'
+            ));
+            function readDraft() {
+                return {
+                    image: cachedUploadedImage,
+                    label: document.getElementById('uploadFileName').textContent,
+                    fields: sharedFields.map(({value, checked, min, max}) => ({value, checked, min, max}))
+                };
             }
-            updateProductModeUI();
+            const emptyDraft = readDraft();
+
+            function restoreDraft(draft) {
+                cachedUploadedImage = draft.image;
+                document.getElementById('uploadFileName').textContent = draft.label;
+                sharedFields.forEach((field, i) => {
+                    const saved = draft.fields[i];
+                    if (field.type === 'range' || field.type === 'number') {
+                        field.min = saved.min;
+                        field.max = saved.max;
+                    }
+                    if (field.type === 'checkbox') field.checked = saved.checked;
+                    else field.value = saved.value;
+                });
+                for (const [section, toggle] of [
+                    ['ringSubMenu','ringToggle'], ['nfcSubMenu','nfcToggle'],
+                    ['nfcWriterGroup','nfcToggle'], ['wifiScaleGroup','wifiToggle']
+                ]) {
+                    document.getElementById(section).style.display =
+                        isKeychain() && document.getElementById(toggle).checked ? 'block' : 'none';
+                }
+            }
+            function showGeneratorPanel() {
+                setOptionsPanelCollapsed(false);
+                uiContainer.scrollTop = 0;
+            }
+            function openGenerator() {
+                const nextMode = modeForLocation();
+                if (nextMode === productMode) return;
+                ++renderRevision;
+                loadingDiv.style.display = 'none';
+                drafts.set(productMode, readDraft());
+                if (coinEnabled) {
+                    deactivateCoinComparison();
+                    coinEnabled = false;
+                    document.getElementById('coinToggle').checked = false;
+                }
+                closeLipbalmFitPreview();
+                clearRingPreview();
+                document.getElementById('orderConfirmOverlay').style.display = 'none';
+                productMode = nextMode;
+                restoreDraft(drafts.get(nextMode) || emptyDraft);
+                updateProductModeUI();
+                resetArtworkCache();
+                resetToDefaultCameraView();
+                showGeneratorPanel();
+                prepareCurrentArtwork();
+            }
 
 
             function zipStoredFiles(entries) {
@@ -5044,7 +5166,7 @@
             }
 
             function flatActive() {
-                return productMode === 'chaveiro' && document.getElementById('flatFace').checked;
+                return productMode === 'chapado';
             }
 
             function usesManualEnderProfile() {
@@ -5233,37 +5355,24 @@
                 const flat = flatActive();
                 document.getElementById('standardColorGroup').hidden = flat;
                 imageGuide.innerHTML = flat
-                    ? 'Envie uma arte colorida, de preferência com fundo transparente. Ajuste as cores abaixo e veja a frente lisa na prévia.'
+                    ? 'Envie uma arte colorida, de preferência com fundo transparente. O 3MF já vem com a frente virada para a mesa.'
                     : originalImageGuide;
-                if (productMode === 'chaveiro') {
-                    document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
-                    document.querySelector('.panel-sub').textContent = flat
-                        ? 'Escolha até quatro cores para o seu chaveiro.'
-                        : 'Escolha uma arte em preto e branco ou ative a frente lisa para usar até 4 cores.';
-                }
                 document.getElementById('flatOptions').hidden = !flat;
-                document.getElementById('keychainBaseGroup').hidden = flat;
-                if (flat) renderFlatMatches();
-                document.getElementById('baseToggle').disabled = flat;
-                document.querySelector('#downloadBtn .lbl').textContent = flat ? 'Baixar 3MF colorido' : 'Baixar modelo';
+                if (isKeychain()) {
+                    document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
+                    document.getElementById('keychainBaseGroup').style.display = flat ? 'none' : '';
+                }
+                const baseToggle = document.getElementById('baseToggle');
+                baseToggle.disabled = flat;
+                if (flat) {
+                    baseToggle.checked = true;
+                    renderFlatMatches();
+                    loadSolidKernel().catch(error => console.error(error));
+                }
+                document.querySelector('#downloadBtn .lbl').textContent =
+                    flat ? 'Baixar 3MF colorido' : isKeychain() ? 'Baixar STL' : 'Baixar modelo';
                 syncKeychainRingHeight();
             }
-
-            document.getElementById('flatFace').addEventListener('change', async () => {
-                if (flatActive()) document.getElementById('baseToggle').checked = true;
-                syncFlatControls();
-                if (flatActive()) {
-                    try { await loadSolidKernel(); }
-                    catch (error) {
-                        document.getElementById('flatFace').checked = false;
-                        syncFlatControls();
-                        alert('Não foi possível preparar a frente lisa. Tente ativar a opção novamente.');
-                    }
-                }
-                if (productMode === 'chaveiro' && cachedUploadedImage) {
-                    runHeavyWithLoading('Preparando seu desenho…', () => processImagePrecision(cachedUploadedImage));
-                }
-            });
             document.getElementById('flatCount').addEventListener('change', () => {
                 if (cachedUploadedImage) runHeavyWithLoading('Separando as cores…', () => processImagePrecision(cachedUploadedImage));
             });
@@ -5278,7 +5387,13 @@
                 applyUpdateOnRelease();
             });
             document.getElementById('flatProfile').addEventListener('change', syncFlatControls);
-            document.getElementById('productModeSelect').addEventListener('change', syncFlatControls);
+            updateProductModeUI();
+            window.addEventListener('hashchange', openGenerator);
+            document.querySelectorAll('a[data-mode]').forEach(link => {
+                link.addEventListener('click', () => {
+                    if (link.dataset.mode === productMode) showGeneratorPanel();
+                });
+            });
 
             // Build once in millimeters, with the readable side facing the preview camera.
             // A half turn about Y at export puts this face on the bed without reversing lettering.
@@ -5514,6 +5629,8 @@
                 }
 
                 const btn = document.getElementById('downloadBtn');
+                const requestedModel = exportGroup;
+                const requestedRevision = renderRevision;
                 btn.disabled = true;
                 btn.innerHTML = '<span class="loading-spinner" aria-hidden="true" style="border-top-color:currentColor; width:14px; height:14px; border-width:2px;"></span><span class="lbl">Gerando...</span>';
                 document.getElementById('loadingText').textContent = 'Gerando arquivo modelo, aguarde...';
@@ -5523,15 +5640,17 @@
                 // antes do parse (ainda síncrono) começar a travar a thread.
                 setTimeout(() => {
                     try {
-                        downloadSelectedModelFile();
+                        if (requestedRevision === renderRevision && requestedModel === exportGroup) downloadSelectedModelFile();
                     } catch (error) {
                         alert(error.message);
                     } finally {
                         btn.disabled = false;
                         btn.innerHTML = '<span class="ic">⬇</span><span class="lbl">Baixar modelo</span>';
                         syncFlatControls();
-                        loadingDiv.style.display = 'none';
-                        document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
+                        if (requestedRevision === renderRevision) {
+                            loadingDiv.style.display = 'none';
+                            document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
+                        }
                     }
                 }, 50);
             });
@@ -6015,7 +6134,7 @@
                 return exterior.map(shell => ({ outer: shell.outer, holes: [] }));
             }
             function processImagePrecision(img) {
-                if (productMode !== 'chaveiro' || img !== cachedUploadedImage) return;
+                if (!isKeychain() || img !== cachedUploadedImage) return;
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -6102,6 +6221,7 @@
                     if (!isValid) {
                         document.getElementById('nfcToggle').checked = false;
                         document.getElementById('nfcSubMenu').style.display = 'none';
+                        document.getElementById('nfcWriterGroup').style.display = 'none';
                     } else {
                         document.getElementById('nfcSubMenu').style.display = 'block';
                         if(document.getElementById('wifiToggle').checked) {
@@ -7648,6 +7768,16 @@
                 mainWrapper.position.y = -center.y;
 
                 scene.add(mainWrapper);
+
+                if (resetCamera && !coinEnabled && !box.isEmpty()) {
+                    const size = box.getSize(new THREE.Vector3());
+                    const distance = 1.45 * Math.max(size.x, size.y) /
+                        (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) + size.z;
+                    controls.target.set(0, 0, center.z);
+                    camera.position.set(0, flat ? -0.13 : -0.45, 1)
+                        .setLength(Math.max(controls.minDistance, distance)).add(controls.target);
+                    controls.update();
+                }
 
                 // Se a comparação com a moeda estiver ativa, o objeto acabou de mudar de
                 // tamanho/forma — reposiciona a moeda ao lado dele e reenquadra a
@@ -9433,7 +9563,7 @@
             }
 
             function openKeychainFitPreview() {
-                if (productMode !== 'chaveiro') return;
+                if (!isKeychain()) return;
                 if (!exportGroup || exportGroup.children.length === 0) {
                     alert('Gere o chaveiro primeiro para abrir o teste em tamanho real.');
                     return;
@@ -9621,9 +9751,12 @@
             startRenderLoop();
 
             function updateRendererSize() {
-                camera.aspect = window.innerWidth / window.innerHeight;
+                const width = container.clientWidth || window.innerWidth;
+                const height = container.clientHeight || window.innerHeight;
+                camera.aspect = width / height;
+                camera.zoom = isKeychain() ? Math.min(1, camera.aspect) : 1;
                 camera.updateProjectionMatrix();
-                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setSize(width, height);
                 if (coinEnabled) applyRealScaleLockedView();
             }
             // O listener de 'resize' é registrado mais abaixo, em fixMobileViewport
@@ -9669,12 +9802,6 @@
             // (nada aqui mexe na lógica de geração do modelo ou do orçamento acima)
             // ======================================================================
 
-            // Mostra o nome do arquivo escolhido embaixo do botão de upload.
-            document.getElementById('imageInput').addEventListener('change', function () {
-                const fnameEl = document.getElementById('uploadFileName');
-                if (fnameEl) fnameEl.textContent = this.files[0] ? this.files[0].name : 'Nenhum arquivo selecionado';
-            });
-
             // Dica de navegação acima do mascote, no canto inferior direito —
             // some sozinha ao interagir com o modelo ou após alguns segundos,
             // e pode ser reaberta clicando no mascote.
@@ -9694,7 +9821,7 @@
 
             // Dicas para celular (como abrir/fechar o campo de funções)
             const mobileTips = [
-                { ic: '⚙️', text: 'Toque em ⚙ no topo para abrir as funções' },
+                { ic: '⚙️', text: 'Toque em Ajustes no topo para abrir as opções' },
                 { ic: '✕', text: 'Toque em ✕ para fechar as opções e ver seu produto' },
                 { ic: '👆', text: 'Arraste o modelo com o dedo para girá-lo' },
                 { ic: '🔍', text: 'Aperte 2 dedos para dar zoom no modelo' }
@@ -9742,7 +9869,9 @@
                 mascotTooltip.classList.remove('visible');
                 clearTimeout(mascotTooltipTimer);
             }
-            setTimeout(showMascotTooltip, 600);
+            setTimeout(() => {
+                if (!isKeychain() || !window.matchMedia('(max-width: 800px)').matches) showMascotTooltip();
+            }, 600);
             controls.addEventListener('start', hideMascotTooltip);
             document.getElementById('mascotTooltipClose').addEventListener('click', hideMascotTooltip);
             mascotImg.addEventListener('click', showMascotTooltip);
@@ -9796,8 +9925,9 @@
 
             function setOptionsPanelCollapsed(collapsed) {
                 uiContainer.classList.toggle('panel-collapsed', collapsed);
+                if (document.body.classList.contains('has-keychain-art')) updateRendererSize();
                 if (panelToggleBtn) {
-                    panelToggleBtn.textContent = collapsed ? '⚙' : '✕';
+                    panelToggleBtn.textContent = collapsed ? 'Ajustes' : '✕';
                     panelToggleBtn.setAttribute('aria-label', collapsed ? 'Mostrar opções' : 'Ocultar opções e ver o modelo');
                     panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
                 }
@@ -9805,12 +9935,12 @@
 
             if (panelToggleBtn) {
                 panelToggleBtn.addEventListener('click', () => {
+                    setMobileNavOpen(false);
                     setOptionsPanelCollapsed(!uiContainer.classList.contains('panel-collapsed'));
                 });
             }
 
-            // Ao carregar em tela de celular, começa com o painel fechado.
-            if (mobileLayoutQuery.matches) setOptionsPanelCollapsed(true);
+            setOptionsPanelCollapsed(mobileLayoutQuery.matches && !isKeychain());
 
             // ======================================================================
             // Aviso "mais rápido no computador" — a geração do modelo 3D pesa
@@ -9971,7 +10101,7 @@
                     stlBaixado = false;
                     orderStlStatus.style.display = 'none';
                     orderStlWarningRead.checked = false;
-                    downloadOrderStlBtn.textContent = 'Baixar modelo agora';
+                    downloadOrderStlBtn.textContent = flatActive() ? 'Baixar 3MF colorido' : isKeychain() ? 'Baixar STL' : 'Baixar modelo agora';
                     const orderStlFileName = document.getElementById('orderStlFileName');
                     if (orderStlFileName) orderStlFileName.textContent = getStlFileName();
                     if (orderExtraNotes) orderExtraNotes.value = '';
@@ -10017,7 +10147,7 @@
                         'Olá, Nollie 3D! Quero encomendar este projeto gerado no site.',
                         '',
                         'DETALHES DO PEDIDO',
-                        `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : 'Chaveiro chapado personalizado'}`,
+                        `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : flatActive() ? 'Chaveiro chapado personalizado' : 'Chaveiro em relevo personalizado'}`,
                         `Imagem/arquivo: ${fileName && fileName !== 'Nenhum arquivo selecionado' ? fileName : 'a enviar'}`,
                         `Quantidade: ${qty}`,
                         isPuzzle
