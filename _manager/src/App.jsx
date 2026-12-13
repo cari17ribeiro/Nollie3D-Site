@@ -1,0 +1,1126 @@
+import React, { useState, useEffect } from 'react';
+import * as LucideIcons from 'lucide-react';
+
+const Icon = ({ name, size = 20, className = '' }) => {
+    const LucideIcon = LucideIcons[name];
+    if (!LucideIcon) return null;
+    return <LucideIcon size={size} className={className} />;
+};
+
+const Button = ({ children, onClick, variant = 'primary', className = '', disabled, type="button" }) => {
+    const variants = {
+        primary: 'bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-white shadow-lg shadow-emerald-500/25 border border-emerald-400/30',
+        secondary: 'bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white shadow-lg shadow-indigo-500/25 border border-indigo-400/30',
+        whatsapp: 'bg-gradient-to-r from-[#25D366] to-[#1caa54] hover:from-[#1caa54] hover:to-[#179649] text-white shadow-lg shadow-green-500/25 border border-green-400/30',
+        danger: 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 hover:border-red-500/40',
+        ghost: 'bg-slate-800/40 hover:bg-slate-700/60 text-slate-300 hover:text-white border border-transparent hover:border-slate-600/50',
+        outline: 'border border-slate-600 hover:border-slate-400 text-slate-400 hover:text-white bg-transparent'
+    };
+    return (
+        <button
+            type={type}
+            onClick={onClick}
+            disabled={disabled}
+            className={`px-4 py-2.5 rounded-xl font-semibold transition-all duration-300 flex items-center justify-center gap-2 text-sm active:scale-[0.98] ${variants[variant]} ${className} ${disabled ? 'opacity-50 cursor-not-allowed grayscale active:scale-100' : ''}`}
+        >
+            {children}
+        </button>
+    );
+};
+
+const Input = ({ label, className = '', ...props }) => (
+    <div className={`mb-4 ${className}`}>
+        {label && <label className="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 ml-1">{label}</label>}
+        <input
+            className="w-full bg-slate-900/50 border border-slate-700/50 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20 rounded-xl px-4 py-3 text-white placeholder-slate-500 transition-all outline-none shadow-inner"
+            {...props}
+        />
+    </div>
+);
+
+const Select = ({ label, className = '', children, ...props }) => (
+    <div className={`mb-4 ${className}`}>
+        {label && <label className="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 ml-1">{label}</label>}
+        <div className="relative">
+            <select
+                className="w-full bg-slate-900/50 border border-slate-700/50 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20 rounded-xl px-4 py-3 text-white placeholder-slate-500 transition-all outline-none shadow-inner appearance-none"
+                {...props}
+            >
+                {children}
+            </select>
+            <div className="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-slate-400">
+                <Icon name="ChevronDown" size={16} />
+            </div>
+        </div>
+    </div>
+);
+
+const Modal = ({ isOpen, onClose, title, children }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
+            <div className="relative w-full max-w-lg bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl overflow-hidden animate-fade-in ring-1 ring-white/10 max-h-[90vh] flex flex-col">
+                <div className="px-6 py-4 border-b border-slate-800/60 flex justify-between items-center bg-slate-800/30 shrink-0">
+                    <h3 className="font-bold text-white text-lg">{title}</h3>
+                    <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-slate-700/50"><Icon name="X" /></button>
+                </div>
+                <div className="p-6 overflow-y-auto custom-scrollbar">
+                    {children}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ============================================================================
+// SVG Dinâmico: Carretel de Filamento (Em pé na prateleira)
+// ============================================================================
+const FilamentSpool = ({ color, percent = 1 }) => {
+    const safeColorId = (color || '#ffffff').replace(/[^a-zA-Z0-9]/g, '');
+
+    // Cálculos para o diâmetro (grossura) dinâmico do filamento enrolado
+    const maxBarrelHeight = 46; // Grosso (Cheio)
+    const minBarrelHeight = 20; // Fino (Vazio)
+    // O tamanho atual varia entre o mínimo e o máximo baseado na porcentagem restante
+    const currentHeight = minBarrelHeight + ((maxBarrelHeight - minBarrelHeight) * Math.max(0, Math.min(1, percent)));
+    // Centraliza o filamento verticalmente
+    const currentY = 40 - (currentHeight / 2);
+
+    return (
+        <svg width="64" height="80" viewBox="0 0 64 80" className="drop-shadow-[0_8px_10px_rgba(0,0,0,0.6)] group-hover:-translate-y-2 transition-transform duration-300">
+            <defs>
+                {/* Sombreamento 3D Cilíndrico Vertical */}
+                <linearGradient id={`cyl-${safeColorId}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#000" stopOpacity="0.7"/>
+                    <stop offset="25%" stopColor="#000" stopOpacity="0.1"/>
+                    <stop offset="50%" stopColor="#fff" stopOpacity="0.3"/>
+                    <stop offset="75%" stopColor="#000" stopOpacity="0.1"/>
+                    <stop offset="100%" stopColor="#000" stopOpacity="0.7"/>
+                </linearGradient>
+                {/* Textura de Fios */}
+                <pattern id="f-threads" width="4" height="100%" patternUnits="userSpaceOnUse">
+                    <line x1="0" y1="0" x2="0" y2="80" stroke="#000" strokeWidth="1" strokeOpacity="0.3" />
+                </pattern>
+                {/* Gradiente das abas plásticas (Flanges) */}
+                <linearGradient id="flangeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#334155"/>
+                    <stop offset="50%" stopColor="#1e293b"/>
+                    <stop offset="100%" stopColor="#0f172a"/>
+                </linearGradient>
+            </defs>
+
+            {/* Flange Esquerda */}
+            <rect x="4" y="6" width="10" height="68" rx="2" fill="url(#flangeGrad)" stroke="#020617" strokeWidth="1"/>
+            {/* Eixo Central (Tubo vazio visível quando filamento está baixo) */}
+            <rect x="14" y="32" width="36" height="16" fill="#0f172a" />
+
+            {/* Filamento Enrolado (Dinâmico) */}
+            <rect x="14" y={currentY} width="36" height={currentHeight} fill={color || '#fff'} />
+            <rect x="14" y={currentY} width="36" height={currentHeight} fill="url(#f-threads)" />
+            <rect x="14" y={currentY} width="36" height={currentHeight} fill={`url(#cyl-${safeColorId})`} />
+
+            {/* Flange Direita */}
+            <rect x="50" y="6" width="10" height="68" rx="2" fill="url(#flangeGrad)" stroke="#020617" strokeWidth="1"/>
+
+            {/* Detalhes (Furos das Flanges) */}
+            <circle cx="9" cy="40" r="3" fill="#020617" />
+            <circle cx="55" cy="40" r="3" fill="#020617" />
+        </svg>
+    );
+};
+
+// ============================================================================
+// Order Card Component
+// ============================================================================
+const OrderCard = ({ order, onAction, onDelete }) => {
+    const statusConfig = {
+        pending_budget: { color: 'border-l-yellow-400', bg: 'bg-yellow-400/10', text: 'text-yellow-400', glow: 'group-hover:shadow-yellow-500/10' },
+        pending_approval: { color: 'border-l-blue-400', bg: 'bg-blue-400/10', text: 'text-blue-400', glow: 'group-hover:shadow-blue-500/10' },
+        pending_payment: { color: 'border-l-purple-400', bg: 'bg-purple-400/10', text: 'text-purple-400', glow: 'group-hover:shadow-purple-500/10' },
+        paid: { color: 'border-l-emerald-400', bg: 'bg-emerald-400/10', text: 'text-emerald-400', glow: 'group-hover:shadow-emerald-500/10' },
+        packing: { color: 'border-l-orange-400', bg: 'bg-orange-400/10', text: 'text-orange-400', glow: 'group-hover:shadow-orange-500/10' },
+        shipping: { color: 'border-l-cyan-400', bg: 'bg-cyan-400/10', text: 'text-cyan-400', glow: 'group-hover:shadow-cyan-500/10' },
+        delivered: { color: 'border-l-slate-400', bg: 'bg-slate-400/10', text: 'text-slate-400', glow: 'group-hover:shadow-slate-500/10' },
+    };
+
+    const config = statusConfig[order.status];
+
+    return (
+        <div className={`bg-slate-800/40 backdrop-blur-md border border-slate-700/50 hover:bg-slate-800/70 hover:border-slate-600/60 rounded-xl p-4 mb-3 border-l-4 ${config.color} transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${config.glow} animate-fade-in group relative`}>
+            <div className="flex justify-between items-start mb-3">
+                <div className="flex-1 min-w-0 pr-2">
+                    <h4 className="font-bold text-slate-100 truncate text-sm leading-tight group-hover:text-white transition-colors">{order.client}</h4>
+                    <p className="text-[10px] text-slate-500 uppercase font-bold mt-1 tracking-wider">{order.phone || 'Sem telefone'}</p>
+                </div>
+                <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-md ${config.bg} ${config.text} border border-current/10`}>
+                    R$ {parseFloat(order.price || 0).toFixed(2)}
+                </span>
+            </div>
+
+            <p className="text-slate-400 text-xs mb-4 line-clamp-2 leading-relaxed bg-slate-950/40 p-2.5 rounded-lg border border-white/5 shadow-inner">
+                {order.description}
+            </p>
+
+            {/* Mostra o custo de material e peso se existir */}
+            {order.material_cost > 0 && (
+                <div className="flex items-center gap-2 mb-4 text-[10px] text-emerald-400 bg-emerald-500/10 px-2.5 py-1.5 rounded-lg w-fit border border-emerald-500/20">
+                    <Icon name="Droplet" size={12} />
+                    <span>Mat: <b>R$ {parseFloat(order.material_cost).toFixed(2)}</b></span>
+                    <span className="text-emerald-500/50">|</span>
+                    <span>{order.filament_weight}g</span>
+                </div>
+            )}
+
+            <div className="flex gap-2 items-center">
+                {order.status !== 'delivered' && (
+                    <Button
+                        onClick={() => onAction(order)}
+                        className="flex-1 py-2 text-[11px] h-8 shadow-none"
+                        variant={['pending_budget', 'pending_approval', 'shipping'].includes(order.status) ? 'whatsapp' : 'secondary'}
+                    >
+                        {order.status === 'pending_budget' && <><Icon name="DollarSign" size={14}/> Orçamento</>}
+                        {order.status === 'pending_approval' && <><Icon name="Link" size={14}/> Enviar Link</>}
+                        {order.status === 'pending_payment' && <><Icon name="CheckCircle" size={14}/> Confirmar</>}
+                        {order.status === 'paid' && <><Icon name="Printer" size={14}/> Imprimir</>}
+                        {order.status === 'packing' && <><Icon name="Package" size={14}/> Embalar</>}
+                        {order.status === 'shipping' && <><Icon name="Truck" size={14}/> Enviar</>}
+                    </Button>
+                )}
+                <button
+                    onClick={(e) => { e.stopPropagation(); onDelete(order.id); }}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-red-500/20 hover:text-red-400 border border-transparent hover:border-red-500/20 transition-all"
+                >
+                    <Icon name="Trash2" size={16} />
+                </button>
+            </div>
+        </div>
+    );
+};
+
+// ============================================================================
+// Aplicação Principal - Regras de Negócio e Telas
+// ============================================================================
+const EXPENSE_CATEGORIES = [
+    "Filamento",
+    "Manutenção",
+    "Embalagens",
+    "Testes / Falhas de Impressão",
+    "Logística e Entrega",
+    "Ferramentas e Equipamentos",
+    "Software e Tecnologia",
+    "Outros"
+];
+
+const FILAMENT_MATERIALS = ["PLA", "ABS", "PETG", "TPU", "Resina", "Outro"];
+
+export default function App() {
+    const [state,setState] = useState(null);
+    const [failure,setFailure] = useState('');
+    const {orders=[],expenses=[],filaments=[],initial=[],colors=[],pending=''} = state || {};
+    async function save(action,id,item) {
+        setIsLoading(true);
+        try {
+            const response = await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({action,id,item,revision:state?.revision})});
+            const next=await response.json();
+            if (!response.ok) throw Error(next.error);
+            setState(next);
+            setFailure('');
+            return true;
+        } catch(error) {
+            setFailure(error.message);
+            if(action!=='read') alert(error.message);
+            return false;
+        } finally {setIsLoading(false);}
+    }
+    useEffect(()=>{ save('read'); },[]);
+    const buySpool = () => {
+        setNewExpense(e=>({...e,category:'Filamento'}));
+        setSidebarOpen(false);
+        setView('expenses');
+    };
+    const [view, setView] = useState('stock');
+    const [isLoading, setIsLoading] = useState(true);
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    // Data States
+    const [chartMounted, setChartMounted] = useState(false);
+
+    // Modals
+    const [linkModalOpen, setLinkModalOpen] = useState(false);
+    const [shippingModalOpen, setShippingModalOpen] = useState(false);
+    const [printModalOpen, setPrintModalOpen] = useState(false);
+    const [historyModalOpen, setHistoryModalOpen] = useState(false);
+
+    // Temp States for Modals
+    const [editingOrder, setEditingOrder] = useState(null);
+    const [tempLink, setTempLink] = useState('');
+    const [shippingMethod, setShippingMethod] = useState('pickup');
+    const [trackingCode, setTrackingCode] = useState('');
+    const [printFilamentId, setPrintFilamentId] = useState('');
+    const [printWeight, setPrintWeight] = useState('');
+    const [selectedSpoolForHistory, setSelectedSpoolForHistory] = useState(null);
+
+    // Forms
+    const [newOrder, setNewOrder] = useState({ client: '', phone: '', description: '', price: '', paymentLink: '' });
+    const [newExpense, setNewExpense] = useState({
+        description: '', amount: '', category: EXPENSE_CATEGORIES[0],
+        label:'', filamentMaterial: 'PLA', filamentWeightKg: '1', filamentColor: '#10b981'
+    });
+    useEffect(() => {
+        if (view === 'analytics') setTimeout(() => setChartMounted(true), 100);
+        else setChartMounted(false);
+    }, [view]);
+
+    const formatPhone = (p) => String(p || '').replace(/\D/g, '');
+    const openWhatsApp = (phone, msg) => {
+        const number = formatPhone(phone);
+        if (!number) return alert('Telefone inválido');
+        window.open(`https://wa.me/55${number}?text=${encodeURIComponent(msg)}`, '_blank');
+    };
+
+    const updateOrderStatus = (id,status) => save('status',id,{status});
+    const handleOrderAction = async (order) => {
+        const nextStatusMap = {
+            'pending_budget': 'pending_approval',
+            'pending_approval': 'pending_payment',
+            'pending_payment': 'paid',
+            'paid': 'packing',
+            'packing': 'shipping',
+            'shipping': 'delivered'
+        };
+
+        const nextStatus = nextStatusMap[order.status];
+
+        if (order.status === 'pending_budget') {
+            const msg = `Olá, ${order.client}! Tudo bem?\n\nAqui é da Nollie 3D e vim trazer os detalhes do seu projeto!\n\nOrçamento:\n- Projeto: ${order.description}\n- Valor Total: R$ ${parseFloat(order.price || 0).toFixed(2)}\n\nPodemos seguir com a produção? Qualquer dúvida, estou à disposição!`;
+            openWhatsApp(order.phone, msg);
+            await updateOrderStatus(order.id, nextStatus);
+        }
+        else if (order.status === 'pending_approval') {
+            setEditingOrder(order);
+            setTempLink(order.paymentLink || '');
+            setLinkModalOpen(true);
+        }
+        else if (order.status === 'paid') {
+            setEditingOrder(order);
+            setPrintFilamentId(filaments.length > 0 ? filaments[0].id : '');
+            setPrintWeight('');
+            setPrintModalOpen(true);
+        }
+        else if (order.status === 'shipping') {
+            setEditingOrder(order);
+            setShippingMethod('pickup');
+            setTrackingCode('');
+            setShippingModalOpen(true);
+        }
+        else {
+            await updateOrderStatus(order.id, nextStatus);
+        }
+    };
+
+    const confirmLinkAndSend = async () => {
+        if (!editingOrder) return;
+        setIsLoading(true);
+        try {
+            if (!await save('status',editingOrder.id,{paymentLink:tempLink,status:'pending_payment'})) return;
+
+
+            const msg = `Que maravilha, ${editingOrder.client}!\n\nSeu projeto está aprovado. Para confirmarmos e enviarmos para a fila de impressão, basta realizar o pagamento pelo link seguro abaixo:\n\n${tempLink}\n\nAssim que o pagamento for confirmado, te aviso por aqui. Muito obrigado!`;
+            openWhatsApp(editingOrder.phone, msg);
+
+            setLinkModalOpen(false);
+            setEditingOrder(null);
+        } catch (error) {
+            alert("Erro ao salvar link: " + error.message);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const confirmPrintAndDeductStock = async () => {
+        if (!editingOrder) return;
+        if (await save('print',editingOrder.id,{filament_id:printFilamentId,filament_weight:Number(printWeight)})) {
+            setPrintModalOpen(false);
+            setEditingOrder(null);
+        }
+    };
+    const confirmShippingAndSend = async () => {
+        if (!editingOrder) return;
+        setIsLoading(true);
+        try {
+            let msg = '';
+            if (shippingMethod === 'pickup') {
+                msg = `Olá, ${editingOrder.client}!\n\nÓtimas notícias! Seu pedido está pronto para retirada.\n\nPor favor, nos avise quando estiver a caminho para deixarmos tudo separado para você. Agradecemos a preferência!`;
+            } else if (shippingMethod === 'correios') {
+                msg = `Boas notícias, ${editingOrder.client}!\n\nSeu pedido acabou de ser enviado e já está a caminho!\n\n- Código de Rastreio: ${trackingCode}\n\nAgradecemos muito a preferência e esperamos que goste do resultado!`;
+            } else if (shippingMethod === 'arrange') {
+                msg = `Olá, ${editingOrder.client}!\n\nSeu pedido está prontinho!\n\nVamos combinar os detalhes da entrega? Me confirme qual o melhor horário e local para você.`;
+            }
+
+            if (!await save('status',editingOrder.id,{status:'delivered'})) return;
+
+            openWhatsApp(editingOrder.phone, msg);
+
+            setShippingModalOpen(false);
+            setEditingOrder(null);
+        } catch (error) {
+            alert("Erro ao atualizar pedido: " + error.message);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleDeleteOrder = id => window.confirm('Excluir pedido?') && save('deleteOrder',id);
+    const handleDeleteExpense = id => window.confirm('Excluir despesa?') && save('deleteExpense',id);
+    const handleDeleteFilament = id => window.confirm('Excluir o rolo e atualizar as cores do site? A despesa será mantida.') && save('deleteSpool',id);
+    const handleAddOrder = async e => {
+        e.preventDefault();
+        if(await save('newOrder',null,{...newOrder,price:Number(newOrder.price)})) {
+            setNewOrder({client:'',phone:'',description:'',price:'',paymentLink:''});
+            setView('kanban');
+        }
+    };
+    const handleAddExpense = async e => {
+        e.preventDefault();
+        const {description,amount,category,filamentMaterial,filamentWeightKg,filamentColor,label}=newExpense;
+        const spool=category==='Filamento'?{name:description.trim(),label:label.trim(),material:filamentMaterial,
+            weight_initial:Math.round(Number(filamentWeightKg)*1000),color:filamentColor}:null;
+        if(await save('purchase',null,{category,amount:Number(amount),spool,
+            description:spool?[filamentMaterial,description,label].join(' · '):description})) {
+            setNewExpense({description:'',amount:'',category:'Filamento',filamentMaterial:'PLA',filamentWeightKg:'1',filamentColor:'#10b981',label:''});
+            if(spool) setView('stock');
+        }
+    };
+    const openSpoolHistory = (filament) => {
+        setSelectedSpoolForHistory(filament);
+        setHistoryModalOpen(true);
+    };
+
+    const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
+    const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
+    const cost = expenses.reduce((a, b) => a + parseFloat(b.amount || 0), 0);
+    const profit = revenue - cost;
+    const totalOrders = orders.length;
+
+    const columns = [
+        { id: 'pending_budget', title: 'Orçamento', icon: 'Clock', color: 'text-yellow-400', border: 'border-yellow-400/30' },
+        { id: 'pending_approval', title: 'Aprovação', icon: 'MessageCircle', color: 'text-blue-400', border: 'border-blue-400/30' },
+        { id: 'pending_payment', title: 'Pagamento', icon: 'CreditCard', color: 'text-purple-400', border: 'border-purple-400/30' },
+        { id: 'paid', title: 'Imprimir', icon: 'Printer', color: 'text-emerald-400', border: 'border-emerald-400/30' },
+        { id: 'packing', title: 'Acabamento', icon: 'Package', color: 'text-orange-400', border: 'border-orange-400/30' },
+        { id: 'shipping', title: 'Envio', icon: 'Truck', color: 'text-cyan-400', border: 'border-cyan-400/30' },
+        { id: 'delivered', title: 'Concluído', icon: 'CheckSquare', color: 'text-slate-400', border: 'border-slate-400/30' },
+    ];
+
+    const maxFinancialValue = Math.max(revenue, cost, Math.abs(profit), pendingRevenue, 1);
+    const getBarHeight = (val) => chartMounted ? `${Math.max((val / maxFinancialValue) * 100, 5)}%` : '0%';
+
+    if(!state) return <main className="min-h-screen grid place-content-center p-5 text-center gap-5">
+      <h1 className="text-xl font-black">Nollie 3D · Gestão</h1>
+      <p>{failure || 'Abrindo o painel…'}</p>
+      {failure && <Button onClick={()=>save('read')}>Tentar novamente</Button>}
+    </main>;
+    // --- TELA PRINCIPAL ---
+    return (
+        <div className="flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-emerald-950/10 via-transparent to-transparent pointer-events-none"></div>
+
+            {/* Sidebar */}
+            <aside className={`fixed inset-y-0 left-0 z-40 w-72 bg-slate-900/80 backdrop-blur-2xl border-r border-white/5 transform transition-transform duration-300 lg:relative lg:translate-x-0 flex flex-col ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <div className="p-8 pb-6 flex items-center gap-4">
+                    <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+                        <Icon name="Box" size={28} className="text-white" />
+                    </div>
+                    <div>
+                        <h1 className="font-black text-xl text-white tracking-tight leading-none">Nollie <span className="text-emerald-500">3D</span></h1>
+                        <span className="text-[10px] text-slate-400 font-bold tracking-[0.2em] uppercase">Manager</span>
+                    </div>
+                </div>
+
+                <div className="px-6 pb-6">
+                    <div className="h-px w-full bg-gradient-to-r from-transparent via-slate-700/50 to-transparent"></div>
+                </div>
+
+                <nav className="flex-1 px-4 space-y-2 overflow-y-auto custom-scrollbar">
+                    {[
+                        { id: 'analytics', icon: 'PieChart', label: 'Dashboard' },
+                        { id: 'kanban', icon: 'LayoutGrid', label: 'Pedidos' },
+                        { id: 'stock', icon: 'Database', label: 'Estoque' },
+                        { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
+                    ].map(item => (
+                        <button
+                            key={item.id}
+                            onClick={() => { setView(item.id); setSidebarOpen(false); }}
+                            className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-medium ${view === item.id ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white border border-transparent'}`}
+                        >
+                            <Icon name={item.icon} size={20} /> {item.label}
+                        </button>
+                    ))}
+                </nav>
+
+                <div className="p-6 mt-auto">
+                    <div className="bg-slate-950/50 border border-white/5 p-5 rounded-2xl mb-4 relative overflow-hidden">
+                        <div className="absolute -top-4 -right-4 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl"></div>
+                        <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Lucro Atual</span>
+                        <span className={`text-2xl font-black ${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                            R$ {profit.toFixed(2)}
+                        </span>
+                    </div>
+                    <a href="https://nollie3d.com/personalizar.html#chaveiros-chapados" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
+                </div>
+            </aside>
+
+            {/* Main Content */}
+            <main className="flex-1 flex flex-col relative overflow-hidden z-10">
+                <header className="h-20 flex items-center justify-between px-6 lg:hidden border-b border-white/5 bg-slate-900/80 backdrop-blur-xl sticky top-0 z-30">
+                    <button onClick={() => setSidebarOpen(true)} className="text-slate-300 p-2 bg-slate-800 rounded-lg"><Icon name="Menu" /></button>
+                    <div className="flex items-center gap-2">
+                        <Icon name="Box" className="text-emerald-500" size={24}/>
+                        <span className="font-bold text-white text-lg">Nollie 3D</span>
+                    </div>
+                    <button onClick={() => setView('new-order')} className="text-white bg-emerald-500 p-2 rounded-lg shadow-lg shadow-emerald-500/20"><Icon name="Plus" /></button>
+                </header>
+
+                <div className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
+                    {(pending || failure) && <div role="alert" className="mb-4 flex items-center flex-wrap gap-3 rounded-xl p-4 bg-orange-950 text-orange-100">
+                       {failure || 'Dados salvos neste computador. Publicação pendente. '+pending}
+                       <Button onClick={()=>failure?location.reload():save('retry')}>{failure?'Recarregar':'Reenviar cores'}</Button>
+                    </div>}
+
+                    {/* --- ANALYTICS DASHBOARD VIEW --- */}
+                    {view === 'analytics' && (
+                        <div className="max-w-7xl mx-auto w-full animate-fade-in space-y-8">
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+                                <div>
+                                    <h2 className="text-3xl font-black text-white tracking-tight mb-1">Visão Geral</h2>
+                                    <p className="text-slate-400 font-medium">Acompanhe as métricas e a saúde da sua operação.</p>
+                                </div>
+                                <Button onClick={() => setView('new-order')} className="shadow-emerald-500/20 whitespace-nowrap hidden sm:flex">
+                                    <Icon name="Plus" size={18} /> Novo Pedido
+                                </Button>
+                            </div>
+
+                            {/* Metrics Cards */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+                                {[
+                                    { title: 'Receita (Paga)', value: revenue, icon: 'TrendingUp', color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', from: 'from-emerald-500/5' },
+                                    { title: 'Despesas', value: cost, icon: 'TrendingDown', color: 'text-red-400', bg: 'bg-red-500/10', border: 'border-red-500/20', from: 'from-red-500/5' },
+                                    { title: 'Lucro Líquido', value: profit, icon: 'DollarSign', color: profit < 0 ? 'text-red-400' : 'text-blue-400', bg: profit < 0 ? 'bg-red-500/10' : 'bg-blue-500/10', border: profit < 0 ? 'border-red-500/20' : 'border-blue-500/20', from: profit < 0 ? 'from-red-500/5' : 'from-blue-500/5' },
+                                    { title: 'A Receber', value: pendingRevenue, icon: 'Clock', color: 'text-yellow-400', bg: 'bg-yellow-500/10', border: 'border-yellow-500/20', from: 'from-yellow-500/5' }
+                                ].map((stat, i) => (
+                                    <div key={i} className={`bg-slate-900/60 backdrop-blur-xl p-6 rounded-3xl border border-white/5 hover:border-white/10 transition-colors relative overflow-hidden group shadow-lg`}>
+                                        <div className={`absolute inset-0 bg-gradient-to-br ${stat.from} to-transparent opacity-50`}></div>
+                                        <div className={`absolute right-[-20px] top-[-20px] opacity-10 group-hover:scale-110 group-hover:opacity-20 transition-all duration-500 ${stat.color}`}>
+                                            <Icon name={stat.icon} size={120} />
+                                        </div>
+                                        <div className="relative z-10 flex flex-col h-full justify-between gap-4">
+                                            <div className={`w-12 h-12 rounded-2xl ${stat.bg} ${stat.color} border ${stat.border} flex items-center justify-center shadow-inner`}>
+                                                <Icon name={stat.icon} size={24} />
+                                            </div>
+                                            <div>
+                                                <p className="text-sm text-slate-400 font-semibold mb-1">{stat.title}</p>
+                                                <h3 className={`text-3xl font-black ${stat.title === 'Lucro Líquido' ? (profit < 0 ? 'text-red-400' : 'text-white') : 'text-white'}`}>
+                                                    <span className="text-lg text-slate-500 mr-1">R$</span>
+                                                    {Math.abs(stat.value).toFixed(2)}
+                                                </h3>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Charts Section */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                {/* Financial Bar Chart */}
+                                <div className="bg-slate-900/60 backdrop-blur-xl border border-white/5 p-6 sm:p-8 rounded-3xl shadow-lg flex flex-col h-[400px]">
+                                    <div className="flex justify-between items-center mb-8">
+                                        <h3 className="font-bold text-white flex items-center gap-3 text-lg"><span className="w-2 h-6 bg-emerald-500 rounded-full"></span> Balanço Financeiro</h3>
+                                    </div>
+                                    <div className="flex-1 flex items-end justify-around gap-2 sm:gap-6 pb-2 border-b border-slate-800">
+                                        {[
+                                            { label: 'Receita', value: revenue, color: 'bg-emerald-500', hover: 'hover:bg-emerald-400', text: 'text-emerald-100' },
+                                            { label: 'Despesas', value: cost, color: 'bg-red-500', hover: 'hover:bg-red-400', text: 'text-red-100' },
+                                            { label: 'Lucro', value: Math.max(profit, 0), color: profit >= 0 ? 'bg-blue-500' : 'bg-slate-700', hover: profit >= 0 ? 'hover:bg-blue-400' : '', text: profit >= 0 ? 'text-blue-100' : 'text-slate-400', display: profit },
+                                            { label: 'A Receber', value: pendingRevenue, color: 'bg-yellow-500', hover: 'hover:bg-yellow-400', text: 'text-yellow-100' }
+                                        ].map((bar, i) => (
+                                            <div key={i} className="flex flex-col items-center gap-4 group w-14 sm:w-24">
+                                                <div
+                                                    className={`w-full ${bar.color} rounded-t-xl relative chart-bar flex items-end justify-center pb-3 ${bar.hover} transition-all duration-300 shadow-[0_0_15px_rgba(0,0,0,0.2)]`}
+                                                    style={{ height: getBarHeight(bar.value) }}
+                                                >
+                                                    <span className={`text-[10px] sm:text-xs font-bold ${bar.text} opacity-0 group-hover:opacity-100 transition-opacity -translate-y-8 absolute whitespace-nowrap bg-slate-800 px-2 py-1 rounded-md border border-white/10 shadow-xl`}>
+                                                        R$ {(bar.display !== undefined ? bar.display : bar.value).toFixed(0)}
+                                                    </span>
+                                                </div>
+                                                <span className="text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-wider">{bar.label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Status Progress Chart */}
+                                <div className="bg-slate-900/60 backdrop-blur-xl border border-white/5 p-6 sm:p-8 rounded-3xl shadow-lg flex flex-col h-[400px]">
+                                    <div className="flex justify-between items-center mb-8">
+                                        <h3 className="font-bold text-white flex items-center gap-3 text-lg"><span className="w-2 h-6 bg-blue-500 rounded-full"></span> Funil de Pedidos</h3>
+                                        <span className="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 font-bold shadow-inner">{totalOrders} Total</span>
+                                    </div>
+
+                                    <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 space-y-6">
+                                        {totalOrders === 0 && (
+                                            <div className="h-full flex flex-col items-center justify-center text-slate-600">
+                                                <Icon name="Layers" size={48} className="mb-4 opacity-50" />
+                                                <p className="text-sm font-medium">Nenhum pedido no funil</p>
+                                            </div>
+                                        )}
+                                        {columns.map(col => {
+                                            const count = orders.filter(o => o.status === col.id).length;
+                                            const percentage = totalOrders === 0 ? 0 : (count / totalOrders) * 100;
+
+                                            if (totalOrders > 0 && count === 0) return null;
+
+                                            const bgClass = col.color.replace('text-', 'bg-');
+
+                                            return (
+                                                <div key={col.id} className="group">
+                                                    <div className="flex justify-between text-sm mb-2">
+                                                        <span className={`font-semibold ${col.color} flex items-center gap-2`}>
+                                                            <Icon name={col.icon} size={16} /> {col.title}
+                                                        </span>
+                                                        <span className="text-slate-400 font-bold group-hover:text-white transition-colors">{count} und <span className="text-slate-600 ml-1 font-medium">({percentage.toFixed(0)}%)</span></span>
+                                                    </div>
+                                                    <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-white/5 shadow-inner">
+                                                        <div
+                                                            className={`h-full ${bgClass} rounded-full chart-progress relative`}
+                                                            style={{ width: chartMounted ? `${percentage}%` : '0%' }}
+                                                        >
+                                                            <div className="absolute inset-0 bg-white/20 w-full h-full animate-[pulse_2s_ease-in-out_infinite]"></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- KANBAN VIEW --- */}
+                    {view === 'kanban' && (
+                        <div className="h-full flex flex-col animate-fade-in max-w-[1600px] mx-auto">
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8 shrink-0">
+                                <div>
+                                    <h2 className="text-3xl font-black text-white tracking-tight mb-1">Quadro de Produção</h2>
+                                    <p className="text-slate-400 font-medium">Controle as etapas dos pedidos em tempo real.</p>
+                                </div>
+                                <Button onClick={() => setView('new-order')} className="shadow-emerald-500/20">
+                                    <Icon name="Plus" size={18} /> Novo Pedido
+                                </Button>
+                            </div>
+
+                            <div className="flex-1 overflow-x-auto overflow-y-hidden pb-4 custom-scrollbar">
+                                <div className="flex gap-6 h-full min-w-max">
+                                    {columns.map(col => {
+                                        const colOrders = orders.filter(o => o.status === col.id);
+                                        return (
+                                            <div key={col.id} className={`w-[340px] flex flex-col h-full bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/5 shadow-xl`}>
+                                                {/* Column Header */}
+                                                <div className={`p-5 flex items-center justify-between border-b ${col.border} bg-slate-800/20 rounded-t-3xl`}>
+                                                    <div className="flex items-center gap-3">
+                                                        <div className={`w-8 h-8 rounded-lg ${col.color.replace('text-', 'bg-').replace('400', '500/20')} ${col.color} flex items-center justify-center border ${col.border}`}>
+                                                            <Icon name={col.icon} size={16} />
+                                                        </div>
+                                                        <h3 className="font-bold text-slate-200 text-sm uppercase tracking-wide">{col.title}</h3>
+                                                    </div>
+                                                    <span className="bg-slate-950 text-slate-400 text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-800 shadow-inner">
+                                                        {colOrders.length}
+                                                    </span>
+                                                </div>
+
+                                                {/* Column Content */}
+                                                <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+                                                    {colOrders.length === 0 && (
+                                                        <div className="h-full flex flex-col items-center justify-center text-center opacity-40">
+                                                            <div className={`w-16 h-16 border-2 border-dashed ${col.border} rounded-full flex items-center justify-center mb-4 ${col.color}`}>
+                                                                <Icon name="Ghost" size={28} />
+                                                            </div>
+                                                            <span className="text-sm font-semibold text-slate-500">Nenhum item</span>
+                                                        </div>
+                                                    )}
+                                                    {colOrders.map(order => (
+                                                        <OrderCard
+                                                            key={order.id}
+                                                            order={order}
+                                                            onAction={handleOrderAction}
+                                                            onDelete={handleDeleteOrder}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- STOCK / FILAMENTS VIEW (THE SHELF) --- */}
+                    {view === 'stock' && (
+                        <div className="max-w-7xl mx-auto w-full animate-fade-in pb-12">
+                            <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
+                                <div>
+                                    <h2 className="text-3xl font-black text-white tracking-tight mb-1">Prateleira de Filamentos</h2>
+                                    <p className="text-slate-400 font-medium">Controle visual do seu estoque organizado por material.</p>
+                                </div>
+                                <Button onClick={buySpool}><Icon name="Plus" size={16}/> Novo rolo</Button>
+                            </div>
+
+                            <section className="rounded-2xl border border-slate-700 bg-slate-900 p-5 mb-8">
+                                <h3 className="font-bold text-lg">Cores nos geradores</h3>
+                                <p className="text-sm text-slate-400 mb-4">{pending?'Aguardando publicação.':'Catálogo salvo no GitHub. O site pode levar alguns minutos para atualizar.'} Só o nome da cor e a amostra ficam públicos.</p>
+                                <div className="flex flex-wrap gap-3">
+                                {colors.map(({nome,cor})=><div key={cor} className="inline-flex items-center gap-2 rounded-full bg-slate-800 px-3 py-2 text-sm">
+                                    <span className="w-5 h-5 rounded-full ring-1 ring-white/30" style={{backgroundColor:cor}}/>{nome} <small>{cor}</small>
+                                    {initial.some(c=>c.cor===cor) && <button title="Remover cor sem rolo" aria-label={'Remover '+nome} onClick={()=>confirm('Retirar '+nome+' dos geradores?')&&save('removeInitial',cor)}><Icon name="X" size={16}/></button>}
+                                </div>)}
+                                {!colors.length && <span>Nenhuma cor disponível.</span>}
+                                </div>
+                                {!!initial.length && <p className="text-xs text-slate-400 mt-4">As cores com × ainda não têm peso cadastrado. Use o mesmo código de cor no novo rolo para passar a controlar o saldo.</p>}
+                            </section>
+                            <div className="space-y-16">
+                                {FILAMENT_MATERIALS.map(material => {
+                                    const mats = filaments.filter(f => f.material === material);
+                                    if (mats.length === 0) return null; // Não mostra prateleira vazia
+
+                                    return (
+                                        <div key={material} className="relative pt-6">
+                                            {/* Etiqueta da Prateleira */}
+                                            <div className="absolute top-0 left-6 bg-slate-800 border border-slate-700 px-6 py-1.5 rounded-t-xl z-10 text-slate-300 font-black tracking-widest uppercase text-sm shadow-md">
+                                                {material}
+                                            </div>
+
+                                            {/* Caixa da Prateleira (Shelf) */}
+                                            <div className="relative bg-slate-900/40 backdrop-blur-md border border-slate-700/50 rounded-3xl rounded-tl-none p-6 pt-10 overflow-hidden shadow-2xl">
+
+                                                {/* Tubos de madeira (Dowels) no fundo */}
+                                                <div className="absolute bottom-[42px] left-0 right-0 h-4 bg-gradient-to-b from-[#d4a373] to-[#b58c5c] border-y border-[#8b653c] shadow-inner z-0"></div>
+                                                <div className="absolute bottom-4 left-0 right-0 h-4 bg-gradient-to-b from-[#b58c5c] to-[#8b653c] border-y border-[#5e4122] shadow-[inset_0_4px_6px_rgba(0,0,0,0.3)] z-0"></div>
+
+                                                {/* Fileira de Filamentos */}
+                                                <div className="relative z-10 flex items-end gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                                                    {mats.map(filament => {
+                                                        const percent = filament.weight_current / filament.weight_initial;
+                                                        return (
+                                                            <div key={filament.id} className="relative group cursor-pointer flex flex-col items-center w-28 shrink-0" onClick={() => openSpoolHistory(filament)}>
+                                                                <FilamentSpool color={filament.color} percent={percent} />
+                                                                <span className="text-sm truncate w-full text-center">{filament.label}</span><span className="text-xs text-slate-400">{filament.weight_current} g</span>
+
+                                                                {/* Botão flutuante de Excluir */}
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); handleDeleteFilament(filament.id); }}
+                                                                    className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity z-20 shadow-lg hover:bg-red-400 hover:scale-110"
+                                                                >
+                                                                    <Icon name="X" size={12} />
+                                                                </button>
+
+                                                                {/* Tooltip Hover */}
+                                                                <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-slate-950 text-white text-xs px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50 pointer-events-none border border-slate-700 shadow-xl flex flex-col items-center">
+                                                                    <span className="font-bold text-slate-200">{filament.label} · {filament.name}</span>
+                                                                    <span className={`${percent < 0.2 ? 'text-red-400' : 'text-emerald-400'} font-black`}>{filament.weight_current.toFixed(0)}g</span>
+                                                                    {/* Setinha do tooltip */}
+                                                                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-950 border-b border-r border-slate-700 rotate-45"></div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+
+                                {filaments.length === 0 && (
+                                    <div className="bg-slate-900/60 backdrop-blur-xl border border-white/5 rounded-3xl flex flex-col items-center justify-center text-slate-500 opacity-80 py-32 shadow-xl">
+                                        <Icon name="Database" size={64} className="mb-6 text-slate-700" />
+                                        <p className="text-xl font-bold text-slate-300">Sua prateleira está vazia.</p>
+                                        <p className="text-sm mt-2">Vá até "Despesas" e registre a compra de um novo rolo.</p>
+                                        <Button onClick={() => setView('expenses')} className="mt-6">Ir para Despesas</Button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- NEW ORDER VIEW --- */}
+                    {view === 'new-order' && (
+                        <div className="flex justify-center items-start animate-fade-in">
+                            <div className="w-full max-w-3xl">
+                                <button onClick={() => setView('kanban')} className="flex items-center gap-2 text-slate-400 hover:text-emerald-400 font-semibold mb-8 transition-colors group">
+                                    <div className="w-8 h-8 bg-slate-800 group-hover:bg-emerald-500/20 rounded-full flex items-center justify-center border border-transparent group-hover:border-emerald-500/30 transition-all">
+                                        <Icon name="ArrowLeft" size={16} />
+                                    </div>
+                                    Voltar aos Pedidos
+                                </button>
+
+                                <div className="bg-slate-900/60 backdrop-blur-xl p-8 sm:p-10 rounded-3xl border border-white/5 shadow-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-[80px]"></div>
+
+                                    <div className="flex items-center gap-4 mb-10 border-b border-slate-800 pb-6 relative z-10">
+                                        <div className="w-12 h-12 bg-emerald-500/20 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-500/30">
+                                            <Icon name="PlusCircle" size={24} />
+                                        </div>
+                                        <div>
+                                            <h2 className="text-2xl font-black text-white">Registrar Novo Pedido</h2>
+                                            <p className="text-slate-400 text-sm font-medium mt-1">Preencha os dados do cliente e do projeto.</p>
+                                        </div>
+                                    </div>
+
+                                    <form onSubmit={handleAddOrder} className="relative z-10 space-y-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <Input label="Nome do Cliente" value={newOrder.client} onChange={e => setNewOrder({...newOrder, client: e.target.value})} placeholder="Ex: João da Silva" required />
+                                            <Input label="WhatsApp (com DDD)" value={newOrder.phone} onChange={e => setNewOrder({...newOrder, phone: e.target.value})} placeholder="(11) 99999-9999" />
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <Input label="Valor do Projeto (R$)" type="number" step="0.01" value={newOrder.price} onChange={e => setNewOrder({...newOrder, price: e.target.value})} placeholder="0.00" />
+                                            <Input label="Link Pagamento (Opcional)" value={newOrder.paymentLink} onChange={e => setNewOrder({...newOrder, paymentLink: e.target.value})} placeholder="https://mercadopago.com/..." />
+                                        </div>
+
+                                        <div className="pt-2">
+                                            <label className="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 ml-1">Descrição Detalhada do Projeto</label>
+                                            <textarea
+                                                value={newOrder.description}
+                                                onChange={e => setNewOrder({...newOrder, description: e.target.value})}
+                                                placeholder="Cor, material, quantidade, medidas..."
+                                                required
+                                                rows="4"
+                                                className="w-full bg-slate-950/50 border border-slate-700/50 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20 rounded-xl px-4 py-3 text-white placeholder-slate-600 transition-all outline-none resize-none shadow-inner custom-scrollbar"
+                                            ></textarea>
+                                        </div>
+
+                                        <div className="mt-10 flex gap-4 pt-6 border-t border-slate-800">
+                                            <Button variant="ghost" className="flex-1 py-4" onClick={() => setView('kanban')}>Cancelar</Button>
+                                            <Button type="submit" className="flex-[2] py-4 text-base shadow-emerald-500/20" disabled={isLoading}>
+                                                {isLoading ? <Icon name="Loader2" className="animate-spin" /> : <><Icon name="Check" size={20}/> Salvar e Criar Pedido</>}
+                                            </Button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- EXPENSES VIEW --- */}
+                    {view === 'expenses' && (
+                        <div className="max-w-6xl mx-auto w-full animate-fade-in">
+                            <div className="mb-8">
+                                <h2 className="text-3xl font-black text-white tracking-tight mb-1">Gestão de Despesas</h2>
+                                <p className="text-slate-400 font-medium">Controle seus custos com estoque, logística e manutenção.</p>
+                            </div>
+
+                            <div className="flex flex-col lg:flex-row gap-8">
+                                {/* Form Section */}
+                                <div className="lg:w-1/3">
+                                    <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-3xl border border-white/5 sticky top-8 shadow-2xl relative overflow-hidden">
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-[60px]"></div>
+
+                                        <h3 className="font-bold text-white mb-8 flex items-center gap-3 text-lg">
+                                            <div className="w-10 h-10 bg-red-500/20 rounded-xl flex items-center justify-center border border-red-500/30">
+                                                <Icon name="MinusCircle" className="text-red-400" size={20} />
+                                            </div>
+                                            Nova Saída
+                                        </h3>
+
+                                        <form onSubmit={handleAddExpense} className="space-y-5 relative z-10">
+                                            <Select label="Categoria" value={newExpense.category} onChange={e => setNewExpense({...newExpense, category: e.target.value})}>
+                                                {EXPENSE_CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                                            </Select>
+
+                                            {/* Campos dinâmicos se for Filamento */}
+                                            {newExpense.category === 'Filamento' ? (
+                                                <div className="space-y-5 animate-fade-in bg-slate-950/40 p-4 rounded-2xl border border-slate-800">
+                                                    <div className="flex items-center gap-2 mb-2 text-emerald-400 text-xs font-bold uppercase tracking-widest">
+                                                        <Icon name="Disc" size={14} /> Novo Estoque
+                                                    </div>
+
+                                                    <Select label="Material" value={newExpense.filamentMaterial} onChange={e => setNewExpense({...newExpense, filamentMaterial: e.target.value})}>
+                                                        {FILAMENT_MATERIALS.map(mat => <option key={mat} value={mat}>{mat}</option>)}
+                                                    </Select>
+
+                                                    <Input label="Nome da cor no site" placeholder="Ex. Azul oceano" required maxLength={45} value={newExpense.label} onChange={e=>setNewExpense({...newExpense,label:e.target.value})}/>
+                                                    <Input label="Marca / Modelo" value={newExpense.description} onChange={e => setNewExpense({...newExpense, description: e.target.value})} placeholder="Ex: Esun Premium" required />
+                                                    <div className="flex gap-2 flex-wrap">{colors.map(c=><button key={c.cor} type="button" title={c.nome} aria-label={c.nome} className="w-7 h-7 rounded-full border border-white/40" style={{background:c.cor}} onClick={()=>setNewExpense({...newExpense,label:c.nome,filamentColor:c.cor})}/>)}</div>
+
+                                                    <div className="flex gap-4">
+                                                        <Input className="flex-1 min-w-0 mb-0" label="Peso (KG)" type="number" step="0.01" value={newExpense.filamentWeightKg} onChange={e => setNewExpense({...newExpense, filamentWeightKg: e.target.value})} min="0.01" placeholder="1.0" required />
+                                                        <div className="w-16 shrink-0">
+                                                            <label className="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 ml-1">Cor</label>
+                                                            <input
+                                                                type="color"
+                                                                value={newExpense.filamentColor}
+                                                                onChange={e => setNewExpense({...newExpense, filamentColor: e.target.value})}
+                                                                className="w-full h-[46px] rounded-xl bg-slate-900 border border-slate-700 cursor-pointer p-1"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <Input label="Descrição do Gasto" value={newExpense.description} onChange={e => setNewExpense({...newExpense, description: e.target.value})} placeholder="Ex: Plástico Bolha" required />
+                                            )}
+
+                                            <Input label="Valor Total (R$)" type="number" step="0.01" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})} placeholder="0.00" required />
+
+                                            <Button type="submit" variant="danger" className="w-full py-4 mt-4 font-bold tracking-wide" disabled={isLoading}>
+                                                <Icon name="TrendingDown" size={18}/> Lançar Despesa
+                                            </Button>
+                                        </form>
+                                    </div>
+                                </div>
+
+                                {/* List Section */}
+                                <div className="lg:w-2/3">
+                                    <div className="bg-slate-900/60 backdrop-blur-xl rounded-3xl border border-white/5 shadow-2xl overflow-hidden flex flex-col h-full min-h-[500px]">
+                                        <div className="p-6 sm:p-8 border-b border-slate-800 bg-slate-800/30 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                            <div>
+                                                <h3 className="font-bold text-white text-lg">Histórico de Saídas</h3>
+                                                <p className="text-xs text-slate-400 mt-1">Todas as despesas registradas</p>
+                                            </div>
+                                            <div className="flex items-center gap-3 bg-red-500/10 px-4 py-2 rounded-xl border border-red-500/20 shadow-inner">
+                                                <Icon name="CreditCard" className="text-red-400" size={18}/>
+                                                <span className="text-red-400 font-black text-lg">R$ {cost.toFixed(2)}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar space-y-3">
+                                            {expenses.length === 0 && (
+                                                <div className="h-full flex flex-col items-center justify-center text-slate-500 opacity-60 py-10">
+                                                    <Icon name="CheckCircle2" size={48} className="mb-4 text-slate-600" />
+                                                    <p className="text-base font-medium">Nenhuma despesa registrada ainda.</p>
+                                                    <p className="text-sm">Seu caixa está intacto!</p>
+                                                </div>
+                                            )}
+                                            {expenses.map(expense => (
+                                                <div key={expense.id} className="bg-slate-800/40 border border-slate-700/50 p-5 rounded-2xl flex items-center justify-between hover:bg-slate-700/40 hover:border-slate-600/50 transition-all group">
+                                                    <div className="flex items-center gap-4">
+                                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center border shrink-0 ${expense.category === 'Filamento' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                                                            <Icon name={expense.category === 'Filamento' ? 'Disc' : 'Receipt'} size={16} />
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-bold text-slate-200 text-sm sm:text-base">{expense.description}</p>
+                                                            <p className="text-xs text-slate-500 font-medium mt-0.5">{new Date(expense.date).toLocaleDateString('pt-BR', {day:'2-digit', month:'short', year:'numeric'})} • {expense.category}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+                                                        <span className="font-black text-red-400 tracking-wide">- R$ {parseFloat(expense.amount).toFixed(2)}</span>
+                                                        <button onClick={() => handleDeleteExpense(expense.id)} className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-slate-500 hover:bg-red-500/20 hover:text-red-400 border border-slate-700 hover:border-red-500/30 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                                                            <Icon name="Trash2" size={16} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </main>
+
+            {/* Modal de Impressão e Abatimento de Estoque */}
+            <Modal isOpen={printModalOpen} onClose={() => setPrintModalOpen(false)} title="Registrar Uso de Material">
+                <div className="text-center mb-8">
+                    <div className="w-16 h-16 bg-gradient-to-br from-emerald-400 to-emerald-600 text-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-[0_0_20px_rgba(16,185,129,0.4)]">
+                        <Icon name="Printer" size={28} />
+                    </div>
+                    <h4 className="font-bold text-white text-lg mb-2">Enviar para Impressão</h4>
+                    <p className="text-slate-400 text-sm leading-relaxed">
+                        Selecione qual filamento será usado neste pedido para abatermos do seu estoque e calcularmos o custo.
+                    </p>
+                </div>
+
+                {filaments.length > 0 ? (
+                    <div className="space-y-4">
+                        <Select label="Filamento Utilizado" value={printFilamentId} onChange={e => setPrintFilamentId(e.target.value)}>
+                            {filaments.map(f => (
+                                <option key={f.id} value={f.id}>[{f.material}] {f.label} · {f.name} ({f.weight_current.toFixed(0)}g restam)</option>
+                            ))}
+                        </Select>
+                        <Input
+                            label="Quantidade Gasta (Gramas)"
+                            type="number"
+                            value={printWeight}
+                            onChange={(e) => setPrintWeight(e.target.value)}
+                            placeholder="Ex: 150"
+                        />
+                    </div>
+                ) : (
+                    <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 text-center">
+                        <p className="text-yellow-400 text-sm font-medium">Você ainda não tem filamentos cadastrados no estoque.</p>
+                    </div>
+                )}
+
+                <div className="flex gap-3 mt-8">
+                    <Button variant="ghost" className="flex-1 py-3" onClick={() => setPrintModalOpen(false)}>Cancelar</Button>
+                    <Button variant="primary" className="flex-[2] py-3 text-sm" onClick={confirmPrintAndDeductStock}>
+                        <Icon name="CheckCircle" size={18} /> Iniciar Impressão
+                    </Button>
+                </div>
+            </Modal>
+
+            {/* Modal de Histórico de Peças (Estoque) */}
+            <Modal isOpen={historyModalOpen} onClose={() => setHistoryModalOpen(false)} title="Histórico do Filamento">
+                {selectedSpoolForHistory && (() => {
+                    const spoolOrders = orders.filter(o => o.filament_id === selectedSpoolForHistory.id);
+                    const totalUsed = spoolOrders.reduce((sum, o) => sum + parseFloat(o.filament_weight || 0), 0);
+                    const totalProfit = spoolOrders.reduce((sum, o) => sum + parseFloat(o.price || 0), 0);
+
+                    return (
+                        <div>
+                            <div className="flex items-center gap-4 mb-6 bg-slate-800/50 p-4 rounded-2xl border border-slate-700/50">
+                                <FilamentSpool color={selectedSpoolForHistory.color} percent={selectedSpoolForHistory.weight_current / selectedSpoolForHistory.weight_initial} />
+                                <div>
+                                    <h4 className="font-bold text-white text-lg leading-tight mb-1">
+                                        [{selectedSpoolForHistory.material}] {selectedSpoolForHistory.label} · {selectedSpoolForHistory.name}
+                                    </h4>
+                                    <p className="text-sm text-slate-400">Total impresso: <b className="text-emerald-400">{totalUsed}g</b></p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                <h5 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Pedidos Vinculados</h5>
+                                {spoolOrders.length === 0 ? (
+                                    <p className="text-slate-500 text-center py-6">Nenhum pedido usou este rolo ainda.</p>
+                                ) : (
+                                    spoolOrders.map(order => (
+                                        <div key={order.id} className="bg-slate-900/50 border border-white/5 p-4 rounded-xl flex items-center justify-between">
+                                            <div className="min-w-0 pr-4">
+                                                <p className="font-bold text-slate-200 text-sm truncate">{order.description}</p>
+                                                <p className="text-xs text-slate-500 mt-1">{order.client} • {new Date(order.date).toLocaleDateString()}</p>
+                                            </div>
+                                            <div className="shrink-0 text-right">
+                                                <p className="text-sm font-black text-emerald-400">{order.filament_weight}g</p>
+                                                <p className="text-[10px] text-slate-500 font-bold">R$ {order.price}</p>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            <div className="mt-6 pt-6 border-t border-slate-800 flex justify-between items-center">
+                                <span className="text-slate-400 text-xs font-bold uppercase">Receita Gerada</span>
+                                <span className="text-lg font-black text-white">R$ {totalProfit.toFixed(2)}</span>
+                            </div>
+                        </div>
+                    );
+                })()}
+            </Modal>
+
+            {/* Modal de Edição de Link */}
+            <Modal isOpen={linkModalOpen} onClose={() => setLinkModalOpen(false)} title="Enviar Link de Pagamento">
+                <div className="text-center mb-8">
+                    <div className="w-16 h-16 bg-gradient-to-br from-blue-400 to-blue-600 text-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-[0_0_20px_rgba(59,130,246,0.4)]">
+                        <Icon name="Link" size={28} />
+                    </div>
+                    <h4 className="font-bold text-white text-lg mb-2">Cobrança de {editingOrder?.client}</h4>
+                    <p className="text-slate-400 text-sm leading-relaxed">
+                        Cole o link de pagamento (Mercado Pago, Pix, Asaas, etc) abaixo. Ele será salvo no pedido e você será redirecionado para enviar no WhatsApp.
+                    </p>
+                </div>
+
+                <Input
+                    label="URL do Pagamento"
+                    value={tempLink}
+                    onChange={(e) => setTempLink(e.target.value)}
+                    placeholder="https://..."
+                    autoFocus
+                />
+
+                <div className="flex gap-3 mt-8">
+                    <Button variant="ghost" className="flex-1 py-3" onClick={() => setLinkModalOpen(false)}>Cancelar</Button>
+                    <Button variant="whatsapp" className="flex-[2] py-3 text-sm" onClick={confirmLinkAndSend}>
+                        <Icon name="Send" size={18} /> Salvar e Enviar
+                    </Button>
+                </div>
+            </Modal>
+
+            {/* Modal de Finalização / Envio */}
+            <Modal isOpen={shippingModalOpen} onClose={() => setShippingModalOpen(false)} title="Finalizar Entrega">
+                <div className="text-center mb-8">
+                    <div className="w-16 h-16 bg-gradient-to-br from-emerald-400 to-emerald-600 text-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-[0_0_20px_rgba(16,185,129,0.4)]">
+                        <Icon name="Truck" size={28} />
+                    </div>
+                    <h4 className="font-bold text-white text-lg mb-2">Pedido de {editingOrder?.client}</h4>
+                    <p className="text-slate-400 text-sm leading-relaxed">
+                        Como este pedido será entregue? Escolha a opção abaixo para gerar a mensagem automática.
+                    </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 mb-6">
+                    <button
+                        onClick={() => setShippingMethod('pickup')}
+                        className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all ${shippingMethod === 'pickup' ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:bg-slate-800'}`}
+                    >
+                        <Icon name="Store" size={20} />
+                        <span className="text-xs font-bold">Retirada</span>
+                    </button>
+                    <button
+                        onClick={() => setShippingMethod('correios')}
+                        className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all ${shippingMethod === 'correios' ? 'bg-blue-500/20 border-blue-500/50 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.2)]' : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:bg-slate-800'}`}
+                    >
+                        <Icon name="Package" size={20} />
+                        <span className="text-xs font-bold">Correios</span>
+                    </button>
+                    <button
+                        onClick={() => setShippingMethod('arrange')}
+                        className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all ${shippingMethod === 'arrange' ? 'bg-purple-500/20 border-purple-500/50 text-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:bg-slate-800'}`}
+                    >
+                        <Icon name="MessageCircle" size={20} />
+                        <span className="text-xs font-bold">Combinar</span>
+                    </button>
+                </div>
+
+                {shippingMethod === 'correios' && (
+                    <div className="animate-fade-in">
+                        <Input
+                            label="Código de Rastreio"
+                            value={trackingCode}
+                            onChange={(e) => setTrackingCode(e.target.value)}
+                            placeholder="Ex: BR123456789BR"
+                            autoFocus
+                        />
+                    </div>
+                )}
+
+                <div className="flex gap-3 mt-8">
+                    <Button variant="ghost" className="flex-1 py-3" onClick={() => setShippingModalOpen(false)}>Cancelar</Button>
+                    <Button
+                        variant="whatsapp"
+                        className="flex-[2] py-3 text-sm"
+                        onClick={confirmShippingAndSend}
+                        disabled={shippingMethod === 'correios' && !trackingCode.trim()}
+                    >
+                        <Icon name="Send" size={18} /> Avisar Cliente
+                    </Button>
+                </div>
+            </Modal>
+
+            {/* Loading Overlay Global */}
+            {isLoading && (
+                <div className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-md flex items-center justify-center transition-opacity">
+                    <div className="bg-slate-900/90 p-8 rounded-3xl border border-white/10 shadow-2xl flex flex-col items-center gap-6">
+                        <div className="relative">
+                            <div className="w-16 h-16 border-4 border-slate-700 rounded-full"></div>
+                            <div className="absolute top-0 left-0 w-16 h-16 border-4 border-emerald-500 rounded-full border-t-transparent animate-spin"></div>
+                            <div className="absolute inset-0 flex items-center justify-center">
+                                <Icon name="Box" size={20} className="text-emerald-500 animate-pulse" />
+                            </div>
+                        </div>
+                        <span className="text-emerald-400 font-bold tracking-[0.2em] text-xs uppercase animate-pulse">Sincronizando...</span>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

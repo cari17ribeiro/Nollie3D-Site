@@ -1237,6 +1237,7 @@ body.has-keychain-art #canvas-container {
    limitations under the License.
 
 -->
+<script src="cores-nollie.js"></script>
 </head>
     <body>
         <script>
@@ -1384,8 +1385,10 @@ body.has-keychain-art #canvas-container {
                 <p id="flatCutHint" class="field-note" aria-live="polite">O recorte vale para a prévia e para o 3MF.</p>
                 <span class="card-heading">🎨 Cores da frente lisa</span>
                 <div id="flatStock" aria-label="Cores disponíveis"></div>
+                <p class="field-note" id="flatAvailability" aria-live="polite">Consultando cores em estoque…</p>
                 <label class="field-label" for="flatCount">Usar até</label>
                 <select id="flatCount">
+                    <option value="1" hidden>1 cor</option>
                     <option value="2">2 cores</option>
                     <option value="3">3 cores</option>
                     <option value="4" selected>4 cores</option>
@@ -3353,9 +3356,7 @@ body.has-keychain-art #canvas-container {
                     id="filamentSelectedLabel"
                 ></div>
 
-                <button id="openAdminBtn" type="button" data-production hidden>
-                    ⚙ Gerenciar filamentos (admin)
-                </button>
+                <a id="openAdminBtn" href="http://127.0.0.1:47381/" hidden>Gerenciar estoque no painel local</a>
             </div>
 
             <div class="option-group">
@@ -3487,7 +3488,7 @@ body.has-keychain-art #canvas-container {
             </div>
         </div>
 
-        <!-- Modal de administração de filamentos -->
+        <!-- Confirmação do pedido -->
         <div
             id="orderConfirmOverlay"
             class="modal-overlay"
@@ -3585,103 +3586,6 @@ body.has-keychain-art #canvas-container {
                     >
                         Enviar pedido no WhatsApp
                     </button>
-                </div>
-            </div>
-        </div>
-
-        <div
-            id="adminModalOverlay"
-            class="modal-overlay"
-            style="display: none;"
-         data-production hidden>
-            <div class="modal-box">
-                <div
-                    style="display:flex; justify-content:space-between; align-items:center;"
-                >
-                    <h2 style="margin:0; font-size:16px;">
-                        Administração de Filamentos
-                    </h2>
-                    <button
-                        id="closeAdminBtn"
-                        class="modal-close"
-                        type="button"
-                    >
-                        ✕
-                    </button>
-                </div>
-
-                <div id="adminLoginView">
-                    <input
-                        type="email"
-                        id="adminEmail"
-                        class="modal-input"
-                        placeholder="E-mail"
-                    />
-                    <input
-                        type="password"
-                        id="adminPassword"
-                        class="modal-input"
-                        placeholder="Senha"
-                    />
-                    <button id="adminLoginBtn" class="modal-btn" type="button">
-                        Entrar
-                    </button>
-                    <div
-                        id="adminLoginError"
-                        style="color:#e57373; font-size:12px; margin-top:8px;"
-                    ></div>
-                </div>
-
-                <div id="adminPanelView" style="display:none;">
-                    <div
-                        style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color: var(--text-muted); margin-top:6px;"
-                    >
-                        <span id="adminUserLabel"></span>
-                        <button
-                            id="adminLogoutBtn"
-                            class="modal-btn-small"
-                            type="button"
-                        >
-                            Sair
-                        </button>
-                    </div>
-
-                    <h3 style="font-size:13px; margin:14px 0 6px;">
-                        Novo filamento
-                    </h3>
-                    <input
-                        type="text"
-                        id="newFilamentName"
-                        class="modal-input"
-                        placeholder="Nome (ex: PLA Preto)"
-                    />
-                    <input
-                        type="color"
-                        id="newFilamentColor"
-                        class="modal-input"
-                        value="#000000"
-                        style="padding:4px; height:38px;"
-                    />
-                    <input
-                        type="number"
-                        id="newFilamentPriceKg"
-                        class="modal-input"
-                        placeholder="Preço por kg (R$)"
-                        min="0"
-                        step="0.01"
-                    />
-                    <button id="addFilamentBtn" class="modal-btn" type="button">
-                        Adicionar filamento
-                    </button>
-                    <div
-                        id="adminActionError"
-                        style="color:#e57373; font-size:12px; margin-top:8px;"
-                    ></div>
-
-                    <h3 style="font-size:13px; margin:16px 0 6px;">
-                        Filamentos cadastrados
-                    </h3>
-                    <div id="filamentAdminList"></div>
                 </div>
             </div>
         </div>
@@ -3873,57 +3777,12 @@ body.has-keychain-art #canvas-container {
             import * as THREE from 'three';
             import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
             import { STLExporter } from 'three/addons/exporters/STLExporter.js';
-            // Keep the existing authenticated catalog editor outside the customer flow.
-            if (new URLSearchParams(window.location.search).get('catalogo') === '1') {
-                for (const id of ['openAdminBtn', 'adminModalOverlay']) {
-                    const node = document.getElementById(id);
-                    node.removeAttribute('data-production');node.removeAttribute('hidden');
-                }
+            if (new URLSearchParams(location.search).get('catalogo') === '1') {
+                document.getElementById('openAdminBtn').hidden = false;
             }
             import { contours } from 'd3-contour';
 
             // ======================================================================
-            // FIREBASE — catálogo de filamentos compartilhado entre todos os usuários
-            // ======================================================================
-            // Passo a passo pra deixar isso funcionando (ver instruções completas
-            // enviadas junto com o arquivo):
-            // 1. Crie um projeto grátis em https://console.firebase.google.com
-            // 2. Ative o "Firestore Database" (modo produção) e o "Authentication"
-            //    (provedor E-mail/Senha), criando 1 usuário pra você (o admin).
-            // 3. Em "Configurações do projeto > Seus apps > Web", copie o objeto
-            //    de config e cole substituindo o objeto abaixo.
-            // 4. Configure as regras do Firestore (texto exato nas instruções) pra
-            //    que só o e-mail do admin consiga escrever na coleção "filamentos".
-            import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
-            import {
-                getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, query, orderBy
-            } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-            import {
-                getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
-            } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-
-            // <<< EDITE AQUI com o config do SEU projeto Firebase >>>
-            const firebaseConfig = {
-                apiKey: "SUA_API_KEY",
-                authDomain: "SEU_PROJETO.firebaseapp.com",
-                projectId: "SEU_PROJETO",
-                storageBucket: "SEU_PROJETO.appspot.com",
-                messagingSenderId: "SEU_SENDER_ID",
-                appId: "SEU_APP_ID"
-            };
-
-            // Inicializa Firebase com proteção contra falha (ex: projeto não configurado ainda)
-            let db = null;
-            let auth = null;
-            let firebaseApp = null;
-            try {
-                firebaseApp = initializeApp(firebaseConfig);
-                db = getFirestore(firebaseApp);
-                auth = getAuth(firebaseApp);
-            } catch(e) {
-                console.warn('Firebase não inicializado (configure o firebaseConfig). Filamentos serão locais.', e);
-            }
-
             const container = document.getElementById('canvas-container');
             const scene = new THREE.Scene();
             scene.background = new THREE.Color(0xF3E4C6);
@@ -4127,7 +3986,7 @@ body.has-keychain-art #canvas-container {
             let cachedSmoothRelief = []; // [{ outer:[[x,y],...], holes:[[[x,y],...],...] }]
             let cachedSmoothBase = [];
 
-            // --- Cores de filamento (catálogo compartilhado via Firebase) ---
+            // --- Cores de filamento (catálogo compartilhado do painel) ---
             let filamentList = [];              // [{ id, nome, cor, precoKg }]
             let selectedBaseColor = null;       // hex string, ex: "#e0e0e0" — camada de baixo
             let selectedReliefColor = null;     // hex string — camada de cima
@@ -4168,16 +4027,15 @@ body.has-keychain-art #canvas-container {
                 return result.getHex();
             }
 
-            const STATIC_AVAILABLE_FILAMENTS = [
+            const sampleColors = [
                 { id: 'local-preto', nome: 'Preto', cor: '#171717', precoKg: 80 },
-                { id: 'local-branco', nome: 'Branco', cor: '#ffffff', precoKg: 80 }
-            ];
-            const flatStock = [
-                ...STATIC_AVAILABLE_FILAMENTS,
+                { id: 'local-branco', nome: 'Branco', cor: '#ffffff', precoKg: 80 },
                 { id: 'local-vermelho', nome: 'Vermelho', cor: '#e34747' },
                 { id: 'local-dourado', nome: 'Dourado', cor: '#c9972f' }
             ];
+            let flatStock = sampleColors;
             let flatArt = null;
+            let catalogStatus = 'Consultando cores em estoque…';
             const VOOLT3D_VISUAL_COLORS = [
                 { nome: 'Vermelho Velvet', cor: '#b72d35' },
                 { nome: 'Verde Oliva Velvet', cor: '#657044' },
@@ -4375,7 +4233,7 @@ body.has-keychain-art #canvas-container {
                 const sample = document.createElement('canvas');
                 sample.width = sample.height = 400;
                 const ctx = sample.getContext('2d');
-                const paint = slot => { ctx.fillStyle = flatStock[slot].cor; };
+                const paint = slot => { ctx.fillStyle = sampleColors[slot].cor; };
                 for (const [radius, slot] of [[184, 0], [164, 1]]) {
                     paint(slot);
                     ctx.beginPath();
@@ -5367,7 +5225,7 @@ body.has-keychain-art #canvas-container {
                 if (!bins.length) throw Error('Envie uma imagem com um desenho visível.');
                 const seeds = [bins[0].rgb];
                 const minWeight = Math.max(3, Math.floor(inside.length * 0.00004));
-                while (seeds.length < limit) {
+                while (seeds.length < Math.min(limit, flatStock.length)) {
                     let next = null, best = 0;
                     for (const bin of bins) {
                         if (bin.weight < minWeight) continue;
@@ -5395,7 +5253,7 @@ body.has-keychain-art #canvas-container {
                 const available = new Set(palette.keys());
                 const slots = new Array(seeds.length);
                 // Reserve exact matches before assigning approximate ones.
-                while (available.size > palette.length - seeds.length) {
+                while (available.size && available.size > palette.length - seeds.length) {
                     let best = Infinity, region, color;
                     seeds.forEach((rgb, index) => {
                         if (slots[index] !== undefined) return;
@@ -5404,7 +5262,7 @@ body.has-keychain-art #canvas-container {
                         const [r,g,b] = rgb;
                         const warm = r > g && g > b && g - b > (r - b) * 0.32;
                         for (const candidate of available) {
-                            const loss = warm && flatStock[candidate].id === 'local-branco' ? (r - b) ** 2 : 0;
+                            const loss = warm && palette[candidate].every(value => value >= 235) ? (r - b) ** 2 : 0;
                             const distance = rgbDistance(rgb, palette[candidate]) + loss;
                             if (distance < best) { best = distance; region = index; color = candidate; }
                         }
@@ -5412,7 +5270,7 @@ body.has-keychain-art #canvas-container {
                     slots[region] = color;
                     available.delete(color);
                 }
-                const body = Math.max(0, slots.indexOf(1));
+                const body = Math.max(0, slots.findIndex(slot => palette[slot].every(value => value >= 235)));
                 return {labels, seeds, slots, body, width, height};
             }
 
@@ -5490,10 +5348,10 @@ body.has-keychain-art #canvas-container {
                 const layer = document.getElementById('flatLayer').selectedOptions[0].textContent;
                 const manual = usesManualEnderProfile();
                 document.getElementById('flatSequence').textContent = colors.length === 1
-                    ? colors[0].nome + ' · A arte tem uma só cor. Envie uma imagem com áreas de cores diferentes para usar mais.'
+                    ? colors[0].nome + (flatStock.length === 1 ? ' · Única cor em estoque.' : ' · Arte de uma cor.')
                     : colors.length ? colors.map(f => f.nome).join(' → ') : 'Envie uma imagem para escolher as cores.';
                 document.getElementById('flatProfileHint').textContent = manual
-                    ? 'Abra e fatie no OrcaSlicer. Torre de purga incluída. ' + (changes ? label + ' apenas nas trocas de cor da primeira camada (' + layer + '). A última cor segue até o fim.' : 'Primeira camada de ' + layer + '.')
+                    ? 'Abra como projeto no OrcaSlicer. ' + (changes ? 'Torre de purga incluída. ' + label + ' apenas nas trocas de cor da primeira camada (' + layer + '). A última cor segue até o fim.' : 'Primeira camada de ' + layer + '.')
                     : 'Use ' + layer + ' na primeira camada. Configure as trocas no seu fatiador.';
             }
 
@@ -5537,13 +5395,53 @@ body.has-keychain-art #canvas-container {
 
             const imageGuide = document.getElementById('imageModeGuide');
             const originalImageGuide = imageGuide.innerHTML;
-            for (const color of flatStock) {
-                const sample = document.createElement('span');
-                const dot = document.createElement('i');
-                dot.className = 'flat-dot';
-                dot.style.backgroundColor = color.cor;
-                sample.append(dot, color.nome);
-                document.getElementById('flatStock').append(sample);
+            function updateCatalog(rows) {
+                const old = flatStock;
+                filamentList = rows || [];
+                catalogStatus = !rows ? 'Prévia apenas. Consulte as cores com a equipe.'
+                    : !rows.length ? 'Sem cores em estoque. Prévia apenas.' : '';
+                flatStock = filamentList.length ? filamentList : sampleColors;
+                const samples = document.getElementById('flatStock');
+                samples.replaceChildren();
+                for (const color of filamentList) {
+                    const sample = document.createElement('span');
+                    const dot = document.createElement('i');
+                    dot.className = 'flat-dot';
+                    dot.style.backgroundColor = color.cor;
+                    sample.append(dot, color.nome);
+                    samples.append(sample);
+                }
+                const count = document.getElementById('flatCount');
+                const maximum = Math.min(4, flatStock.length);
+                for (const option of count.options) {
+                    option.hidden = option.disabled = +option.value > maximum || (+option.value === 1 && maximum > 1);
+                }
+                count.value = String(Math.min(maximum, Number(count.dataset.requested || 4)));
+                const note = document.getElementById('flatAvailability');
+                note.textContent = catalogStatus;
+                note.hidden = !catalogStatus;
+                if (flatArt) {
+                    const mapped = flatArt.slots.map(slot => flatStock.findIndex(c => c.cor === old[slot].cor));
+                    if (mapped.includes(-1) || flatArt.limit !== +count.value) {
+                        flatArt = null;
+                        renderFlatMatches();
+                        if (flatActive() && cachedUploadedImage) reprocessFlatArtwork({target:count});
+                    } else {
+                        flatArt.slots = mapped;
+                        renderFlatMatches();
+                    }
+                }
+                if (selectedBaseFilamentId && !getSelectedFilament('base')) selectedBaseFilamentId = selectedBaseColor = null;
+                if (selectedReliefFilamentId && !getSelectedFilament('relief')) selectedReliefFilamentId = selectedReliefColor = null;
+                for (const kind of ['base','relief']) {
+                    const match = filamentList.find(c => c.cor === visualPreviewColors[kind]);
+                    if (!match) continue;
+                    visualPreviewColors[kind] = null;
+                    if (kind === 'base') { selectedBaseFilamentId = match.id; selectedBaseColor = match.cor; }
+                    else { selectedReliefFilamentId = match.id; selectedReliefColor = match.cor; }
+                }
+                renderFilamentSwatches();
+                applyFilamentColors();
             }
             function syncFlatControls() {
                 const flat = flatActive();
@@ -5574,7 +5472,10 @@ body.has-keychain-art #canvas-container {
                 runHeavyWithLoading(message, () => processImagePrecision(cachedUploadedImage));
             }
             document.getElementById('flatCut').addEventListener('change', reprocessFlatArtwork);
-            document.getElementById('flatCount').addEventListener('change', reprocessFlatArtwork);
+            document.getElementById('flatCount').addEventListener('change', event => {
+                event.target.dataset.requested = event.target.value;
+                reprocessFlatArtwork(event);
+            });
             document.getElementById('flatBody').addEventListener('change', event => {
                 flatArt.body = Number(event.target.value);
                 flatArt.masks = null;
@@ -5744,7 +5645,8 @@ body.has-keychain-art #canvas-container {
             function makeFlatFile(flat, manual) {
                 const {parts, thickness, layer} = flat;
                 const colors = flat.colors.map(f => f.cor.toUpperCase());
-                const names = flat.colors.map((f, i) => (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + f.nome);
+                const escapeXML = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+                const names = flat.colors.map((f, i) => (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + escapeXML(f.nome));
                 const groupId = parts.length + 2;
                 const objects = parts.map(({positions, indices}, i) => {
                     const vertices = [], triangles = [];
@@ -8834,13 +8736,13 @@ body.has-keychain-art #canvas-container {
             }
 
             // ======================================================================
-            // Cores de filamento — seletores + painel de admin
+            // Cores de filamento — seletores
             // ======================================================================
 
             function getSelectedFilament(kind) {
                 const id = kind === 'base' ? selectedBaseFilamentId : selectedReliefFilamentId;
                 if (!id) return null;
-                return [...STATIC_AVAILABLE_FILAMENTS, ...filamentList].find(f => f.id === id) || null;
+                return filamentList.find(f => f.id === id) || null;
             }
 
             // Nome legível da cor escolhida pro pedido: prioriza o filamento
@@ -8943,12 +8845,13 @@ body.has-keychain-art #canvas-container {
                 }
                 container.appendChild(neutralBtn);
 
-                [...STATIC_AVAILABLE_FILAMENTS, ...filamentList].forEach(f => {
+                filamentList.forEach(f => {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'swatch-btn';
                     btn.style.background = f.cor;
                     btn.title = displayColorName(f.nome);
+                    btn.setAttribute("aria-label",btn.title);
                     const isSelected = (kind === 'base' && selectedBaseFilamentId === f.id) ||
                                         (kind === 'relief' && selectedReliefFilamentId === f.id);
                     if (isSelected) btn.classList.add('selected');
@@ -8966,6 +8869,7 @@ body.has-keychain-art #canvas-container {
                 // Cores especiais: viram selecionáveis quando o pedido atinge a
                 // meta que permite adquirir um (R$120) ou dois (R$200) filamentos.
                 VOOLT3D_VISUAL_COLORS.forEach(({ nome, cor }) => {
+                    if (filamentList.some(item => item.cor === cor)) return;
                     const requiredValue = specialColorRequirement(kind, cor);
                     const unlocked = getCurrentOrderTotal() >= requiredValue;
                     const btn = document.createElement('button');
@@ -8979,6 +8883,8 @@ body.has-keychain-art #canvas-container {
                     btn.setAttribute('aria-label', btn.title);
                     if (visualPreviewColors[kind] === cor) btn.classList.add('selected');
                     btn.addEventListener('click', () => {
+                        if (kind === 'base') selectedBaseColor = selectedBaseFilamentId = null;
+                        else selectedReliefColor = selectedReliefFilamentId = null;
                         visualPreviewColors[kind] = cor;
                         buildSwatchGrid('baseColorSwatches', 'base');
                         buildSwatchGrid('reliefColorSwatches', 'relief');
@@ -8992,51 +8898,10 @@ body.has-keychain-art #canvas-container {
             function renderFilamentSwatches() {
                 buildSwatchGrid('baseColorSwatches', 'base');
                 buildSwatchGrid('reliefColorSwatches', 'relief');
-                document.getElementById('filamentEmptyMsg').style.display = (STATIC_AVAILABLE_FILAMENTS.length + filamentList.length) === 0 ? 'block' : 'none';
+                const note = document.getElementById('filamentEmptyMsg');
+                note.textContent = catalogStatus;
+                note.style.display = catalogStatus ? 'block' : 'none';
                 updateFilamentSelectedLabel();
-            }
-
-            function renderAdminFilamentList() {
-                const list = document.getElementById('filamentAdminList');
-                list.innerHTML = '';
-                if (filamentList.length === 0) {
-                    list.innerHTML = '<div style="font-size:12px; color:#888;">Nenhum filamento cadastrado ainda.</div>';
-                    return;
-                }
-                filamentList.forEach(f => {
-                    const row = document.createElement('div');
-                    row.className = 'filament-row';
-
-                    const dot = document.createElement('div');
-                    dot.className = 'dot';
-                    dot.style.background = f.cor;
-
-                    const name = document.createElement('div');
-                    name.className = 'name';
-                    const precoTxt = (f.precoKg != null && !isNaN(f.precoKg) && f.precoKg > 0)
-                        ? `R$ ${Number(f.precoKg).toFixed(2)}/kg`
-                        : `padrão (R$ ${DEFAULT_PRICE_PER_KG.toFixed(2)}/kg)`;
-                    name.innerHTML = `${f.nome}<br><span style="font-size:11px; color:#888;">${precoTxt}</span>`;
-
-                    const delBtn = document.createElement('button');
-                    delBtn.className = 'del-btn';
-                    delBtn.type = 'button';
-                    delBtn.textContent = '🗑';
-                    delBtn.title = 'Remover filamento';
-                    delBtn.addEventListener('click', async () => {
-                        if (!db) { document.getElementById('adminActionError').textContent = 'Firebase não configurado.'; return; }
-                        try {
-                            await deleteDoc(doc(db, 'filamentos', f.id));
-                        } catch (err) {
-                            document.getElementById('adminActionError').textContent = 'Erro ao remover: ' + err.message;
-                        }
-                    });
-
-                    row.appendChild(dot);
-                    row.appendChild(name);
-                    row.appendChild(delBtn);
-                    list.appendChild(row);
-                });
             }
 
             // ======================================================================
@@ -9289,110 +9154,9 @@ body.has-keychain-art #canvas-container {
                 if (document.getElementById('baseColorSwatches')) renderFilamentSwatches();
             }
 
-            // Escuta o catálogo de filamentos em tempo real — qualquer visitante
-            // consegue LER, mas só o Firestore (com as regras configuradas) decide
-            // quem pode ESCREVER.
-            if (db) {
-                try {
-                    const filamentsQuery = query(collection(db, 'filamentos'), orderBy('nome'));
-                    onSnapshot(filamentsQuery, (snapshot) => {
-                        filamentList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                        renderFilamentSwatches();
-                        renderAdminFilamentList();
-                        refreshBudget(); // o preço/kg de um filamento pode ter mudado
-                    }, (err) => {
-                        console.error('Erro ao carregar filamentos:', err);
-                        document.getElementById('filamentEmptyMsg').textContent = 'Não foi possível atualizar as cores. Consulte a disponibilidade com a equipe.';
-                        document.getElementById('filamentEmptyMsg').style.display = 'block';
-                    });
-                } catch (err) {
-                    console.error('Firebase não configurado corretamente:', err);
-                }
-            } else {
-                // Firebase não configurado — mostra filamentos locais (lista vazia por padrão)
-                document.getElementById('filamentEmptyMsg').textContent = 'Consulte as cores disponíveis com a equipe.';
-                document.getElementById('filamentEmptyMsg').style.display = 'block';
-            }
-            // As cores de pré-visualização devem aparecer mesmo sem catálogo online.
             renderFilamentSwatches();
+            window.observarCoresNollie?.(updateCatalog);
 
-            // --- Modal de admin: abrir/fechar ---
-            document.getElementById('openAdminBtn').addEventListener('click', () => {
-                document.getElementById('adminModalOverlay').style.display = 'flex';
-            });
-            document.getElementById('closeAdminBtn').addEventListener('click', () => {
-                document.getElementById('adminModalOverlay').style.display = 'none';
-            });
-            document.getElementById('adminModalOverlay').addEventListener('click', (e) => {
-                if (e.target.id === 'adminModalOverlay') e.target.style.display = 'none';
-            });
-
-            // --- Login / logout do admin ---
-            if (auth) {
-                onAuthStateChanged(auth, (user) => {
-                    const loginView = document.getElementById('adminLoginView');
-                    const panelView = document.getElementById('adminPanelView');
-                    if (user) {
-                        loginView.style.display = 'none';
-                        panelView.style.display = 'block';
-                        document.getElementById('adminUserLabel').textContent = user.email;
-                    } else {
-                        loginView.style.display = 'block';
-                        panelView.style.display = 'none';
-                    }
-                });
-            }
-
-            document.getElementById('adminLoginBtn').addEventListener('click', async () => {
-                const email = document.getElementById('adminEmail').value.trim();
-                const pass = document.getElementById('adminPassword').value;
-                const errBox = document.getElementById('adminLoginError');
-                errBox.textContent = '';
-                if (!auth) { errBox.textContent = 'Firebase não configurado.'; return; }
-                if (!email || !pass) { errBox.textContent = 'Preencha e-mail e senha.'; return; }
-                try {
-                    await signInWithEmailAndPassword(auth, email, pass);
-                    document.getElementById('adminPassword').value = '';
-                } catch (err) {
-                    errBox.textContent = 'E-mail ou senha inválidos.';
-                }
-            });
-
-            document.getElementById('adminLogoutBtn').addEventListener('click', () => { if (auth) signOut(auth); });
-
-            // --- Adicionar filamento (só funciona se as regras do Firestore
-            // permitirem escrita pro usuário logado) ---
-            document.getElementById('addFilamentBtn').addEventListener('click', async () => {
-                const nameInput = document.getElementById('newFilamentName');
-                const colorInput = document.getElementById('newFilamentColor');
-                const priceInput = document.getElementById('newFilamentPriceKg');
-                const errBox = document.getElementById('adminActionError');
-                errBox.textContent = '';
-                const nome = nameInput.value.trim();
-                if (!nome) { errBox.textContent = 'Digite o nome do filamento.'; return; }
-
-                const priceRaw = priceInput.value.trim();
-                let precoKg = null; // null = usa o padrão de R$80/kg
-                if (priceRaw !== '') {
-                    const parsed = parseFloat(priceRaw.replace(',', '.'));
-                    if (isNaN(parsed) || parsed <= 0) {
-                        errBox.textContent = 'Valor por kg inválido.';
-                        return;
-                    }
-                    precoKg = parsed;
-                }
-
-                if (!db) { errBox.textContent = 'Firebase não configurado.'; return; }
-                try {
-                    await addDoc(collection(db, 'filamentos'), { nome, cor: colorInput.value, precoKg });
-                    nameInput.value = '';
-                    priceInput.value = '';
-                } catch (err) {
-                    errBox.textContent = 'Erro ao adicionar (verifique se está logado): ' + err.message;
-                }
-            });
-
-            // ======================================================================
             // "Moeda de 1 real" — comparação de escala real (cilindro 3D real)
             // ======================================================================
             // A moeda é um cilindro Three.js de 27mm de diâmetro por 1,95mm de
@@ -10098,17 +9862,6 @@ body.has-keychain-art #canvas-container {
             document.getElementById('mascotTooltipClose').addEventListener('click', hideMascotTooltip);
             mascotImg.addEventListener('click', showMascotTooltip);
 
-            // "Entrar" no cabeçalho abre o mesmo login de administração já
-            // usado pelo botão "Gerenciar filamentos" (mesma funcionalidade,
-            // só um segundo atalho até ela).
-            const headerEntrarBtn = document.getElementById('headerEntrarBtn');
-            if (headerEntrarBtn) {
-                headerEntrarBtn.addEventListener('click', () => {
-                    document.getElementById('adminModalOverlay').style.display = 'flex';
-                });
-            }
-
-            // ======================================================================
             // Painel de opções no celular — em telas estreitas o painel vira um
             // overlay quase do tamanho da tela toda, então ele começa fechado
             // (mostrando o modelo 3D por trás) e só abre quando o usuário toca no
@@ -10381,6 +10134,7 @@ body.has-keychain-art #canvas-container {
                             ? `Cor do produto: ${corBase || 'a confirmar'}`
                             : `Cor da base: ${corBase || 'a confirmar'}`,
                     ];
+                    if (flatPalette && catalogStatus) linhas.push('Cores da prévia sujeitas a confirmação.');
                     if (flatPalette) linhas.push('Cores da frente em ordem: ' + flatPalette.map(f => f.nome).join(' → '));
                     else if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
                     if (isPuzzle) {
