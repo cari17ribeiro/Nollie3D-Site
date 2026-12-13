@@ -5274,6 +5274,49 @@ body.has-keychain-art #canvas-container {
                 return flatOrder(art).map(i => flatStock[art.slots[i]]);
             }
 
+            // D3 closes each ring with a duplicate vertex. Smooth only at the
+            // original resolution, then simplify each ring separately in pixels.
+            // Iterative Douglas-Peucker avoids deep recursion on intricate artwork.
+            function flatContour(points) {
+                if (points.length < 4 || Math.abs(polygonSignedArea(points)) < 2) return null;
+                const path = relaxPolygon(points.slice(0, -1), 6);
+                path.push(path[0]);
+                const last = path.length - 1;
+                const keep = new Uint8Array(last);
+                keep[0] = 1;
+                const stack = [0, last];
+                while (stack.length) {
+                    const end = stack.pop(), start = stack.pop();
+                    const [x, y] = path[start];
+                    const dx = path[end][0] - x, dy = path[end][1] - y;
+                    const length2 = dx * dx + dy * dy;
+                    let max = 0.15 ** 2, pivot = -1;
+                    for (let i = start + 1; i < end; i++) {
+                        const px = path[i][0] - x, py = path[i][1] - y;
+                        const t = length2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / length2)) : 0;
+                        const distance2 = (px - t * dx) ** 2 + (py - t * dy) ** 2;
+                        if (distance2 > max) { max = distance2; pivot = i; }
+                    }
+                    if (pivot >= 0) {
+                        keep[pivot] = 1;
+                        stack.push(start, pivot, pivot, end);
+                    }
+                }
+                const ring = path.filter((_, i) => keep[i]);
+                return ring.length >= 3 && Math.abs(polygonSignedArea(ring)) >= 1 ? ring : null;
+            }
+
+            function flatPolygons(contourList) {
+                const polygons = [];
+                for (const {coordinates} of contourList) {
+                    for (const polygon of coordinates) {
+                        const outer = flatContour(polygon[0]);
+                        if (outer) polygons.push({outer, holes: polygon.slice(1).map(flatContour).filter(Boolean)});
+                    }
+                }
+                return polygons;
+            }
+
             function flatMasks(art) {
                 if (art.masks) return art.masks;
                 const {labels, width, height} = art;
@@ -5283,7 +5326,7 @@ body.has-keychain-art #canvas-container {
                 // color is always the exact remainder of the complete silhouette.
                 const masks = flatOrder(art).slice(0,-1).map(slot => {
                     for (let i = 0; i < labels.length; i++) if (labels[i] === slot) mask[i] = 1;
-                    return precomputeSmoothPolygons(trace(mask));
+                    return flatPolygons(trace(mask));
                 });
                 art.masks = masks;
                 return masks;
@@ -5402,9 +5445,7 @@ body.has-keychain-art #canvas-container {
                 const owned = [];
                 function keep(value) { owned.push(value); return value; }
                 function section(loops) {
-                    // Smooth image contours contain thousands of nearly collinear vertices.
-                    // Keep the deviation below 0.005 mm before triangulating the shared boundary.
-                    return keep(keep(new CrossSection(loops, 'EvenOdd')).simplify(0.005));
+                    return keep(new CrossSection(loops, 'EvenOdd'));
                 }
                 function extrude(shape, depth, z = 0) {
                     const solid = keep(shape.extrude(depth));
@@ -5415,12 +5456,17 @@ body.has-keychain-art #canvas-container {
                 }
                 try {
                     const silhouette = section(outline);
-                    let body = extrude(silhouette, thickness);
+                    // Build the backing below the colored layer. Partition the
+                    // face in 2D instead of carving every inlay out of the body.
+                    const backing = thickness - layer;
+                    let body = extrude(silhouette, backing);
+                    let ringFace = null;
                     if (ring) {
                         const outer = disk(ring.outer, ring.center);
                         const inner = disk(ring.inner, ring.center);
                         const eye = keep(outer.subtract(inner));
-                        body = keep(body.add(extrude(eye, ring.height, thickness - ring.height)));
+                        ringFace = keep(eye.subtract(silhouette));
+                        body = keep(body.add(extrude(eye, ring.height - layer, thickness - ring.height)));
                     }
                     if (cavity) {
                         body = keep(body.subtract(extrude(disk(12.5, cavity.center), 0.5, cavity.z)));
@@ -5429,17 +5475,20 @@ body.has-keychain-art #canvas-container {
                     let remaining = silhouette;
                     const solids = [];
                     for (const loops of masks) {
-                        const region = keep(remaining.intersect(section(loops)));
+                        const mask = section(loops);
+                        const region = keep(remaining.intersect(mask));
                         if (region.isEmpty()) throw Error('Uma área ficou pequena demais. Reduza o número de cores.');
-                        const inlay = extrude(region, layer, thickness - layer);
-                        solids.push(inlay);
-                        remaining = keep(remaining.subtract(region));
-                        body = keep(body.subtract(inlay));
+                        solids.push(extrude(region, layer, backing));
+                        remaining = keep(remaining.subtract(mask));
                     }
+                    if (ringFace) remaining = keep(remaining.add(ringFace));
+                    if (!remaining.isEmpty()) body = keep(body.add(extrude(remaining, layer, backing)));
                     solids.push(body);
                     return solids.map(solid => {
-                        if (solid.isEmpty() || solid.status() !== 'NoError') throw Error('A imagem não formou uma área sólida.');
-                        const mesh = solid.getMesh();
+                        // Remove sub-micron slivers at shared edges before conversion to Float32.
+                        const clean = keep(solid.simplify(0.0001));
+                        if (clean.isEmpty() || clean.status() !== 'NoError') throw Error('A imagem não formou uma área sólida.');
+                        const mesh = clean.getMesh();
                         return {positions: mesh.vertProperties.slice(), indices: mesh.triVerts.slice()};
                     });
                 } finally {
@@ -5467,11 +5516,16 @@ body.has-keychain-art #canvas-container {
                 }
                 const layer = Number(document.getElementById('flatLayer').value);
                 const colors = flatColors(flatArt);
-                const parts = makeFlatSolids({
+                // The same mesh drives the preview and download. A palette
+                // swap does not change geometry, but a change of body color does.
+                const shapeKey = JSON.stringify([scale, thickness, layer, ring, cavity, flatArt.body]);
+                const parts = flatArt.shapeKey === shapeKey ? flatArt.parts : makeFlatSolids({
                     outline: cachedSmoothBase.map(p => p.outer.map(mm)),
                     masks: flatMasks(flatArt).map(polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)))),
                     thickness, layer, ring, cavity
                 });
+                flatArt.parts = parts;
+                flatArt.shapeKey = shapeKey;
                 exportGroup.userData.flat = {parts, thickness, layer, colors};
                 currentReliefMaterial = null;
                 parts.forEach(({positions, indices}, i) => {
@@ -6177,7 +6231,7 @@ body.has-keychain-art #canvas-container {
 
                 // Os mesmos vértices formam a parede externa da chapa e do relevo.
                 const reliefContours = contours().size([w, h]).thresholds([0.5])(values);
-                cachedSmoothRelief = precomputeSmoothPolygons(reliefContours);
+                cachedSmoothRelief = flat ? flatPolygons(reliefContours) : precomputeSmoothPolygons(reliefContours);
                 cachedSmoothBase = solidSilhouette(cachedSmoothRelief);
                 if (flat) {
                     const limit = Number(document.getElementById('flatCount').value);
@@ -7487,10 +7541,19 @@ body.has-keychain-art #canvas-container {
                 if (flat && cachedSmoothBase.length && solidKernel) {
                     try {
                         addFlatGeometry(width, height, scale, baseHeight);
+                        refreshFlatSummary();
                     } catch (error) {
                         console.error(error);
-                        document.getElementById('flatSequence').textContent = error.message || 'Confira o contorno da imagem.';
+                        if (error instanceof WebAssembly.RuntimeError) {
+                            solidKernel = kernelRequest = null;
+                        }
+                        const message = error.message?.startsWith('Uma área ficou pequena')
+                            ? error.message
+                            : 'Não foi possível montar a peça. Tente menos cores ou uma arte com contornos mais simples.';
+                        document.getElementById('flatSequence').textContent = message;
+                        document.getElementById('flatProfileHint').textContent = '';
                         clearActiveModel();
+                        alert(message);
                         return;
                     }
                 }
