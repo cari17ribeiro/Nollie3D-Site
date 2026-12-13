@@ -410,6 +410,25 @@
 
             /* --- Cores de filamento --- */
             .swatch-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+            #flatOptions .card-heading { margin-bottom: 8px; }
+            #flatStock { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 5px 0 10px; }
+            #flatStock span { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; }
+            #flatStock i { width: 12px; height: 12px; }
+            #flatOptions select {
+                width: 100%; min-width: 0; padding: 8px; margin: 0 0 8px;
+                border-radius: 9px; border: 1px solid var(--border-soft);
+                background: #fff; color: var(--text-dark); font: 700 12px 'Nunito', sans-serif;
+            }
+            #flatOptions .field-note { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+            #flatOptions summary { cursor: pointer; font-size: 12px; font-weight: 800; margin: 10px 0; }
+            #flatOptions .flat-match {
+                display: grid; grid-template-columns: 22px 14px 22px 1fr;
+                gap: 7px; align-items: center; margin: 7px 0;
+            }
+            #flatOptions .flat-match select { margin: 0; }
+            .flat-dot { display: inline-block; width: 22px; height: 22px; border: 1px solid #46280940; border-radius: 50%; }
+            #flatSequence { margin: 6px 0 12px; background: #EAF7F6; padding: 8px; border-radius: 8px; color: #166662; font-size: 12px; font-weight: 800; line-height: 1.5; }
+            #flatOptions:not([hidden]) ~ #keychainRingGroup > :is(.toggle-hint, .mini-guide) { display: none; }
             .swatch-btn {
                 width: 28px; height: 28px; border-radius: 50%;
                 border: 2px solid var(--border-soft);
@@ -1284,7 +1303,7 @@
 
         <div id="ui-container">
             <h1 class="panel-title">✨ Personalize seu chaveiro ✨</h1>
-            <p class="panel-sub">Envie sua imagem em preto e branco.</p>
+            <p class="panel-sub">Escolha uma arte para o seu chaveiro.</p>
 
             <div class="option-group product-mode-picker">
                 <span class="card-heading">🧩 Tipo de produto:</span>
@@ -1323,7 +1342,10 @@
 
             <div class="option-group">
                 <span class="card-heading">🖼️ Envie sua imagem</span>
-                <div class="mini-guide">
+                <div id="flatModeSwitch">
+                    <label class="mini-check"><input type="checkbox" id="flatFace"> <strong>Frente lisa · até 4 cores</strong></label>
+                </div>
+                <div class="mini-guide" id="imageModeGuide">
                     <span class="mini-guide-icon">⚫⚪</span
                     ><span
                         >Partes <strong>pretas</strong> da imagem viram relevo
@@ -1343,14 +1365,39 @@
                 </div>
             </div>
 
+            <div id="flatOptions" class="option-group" hidden>
+                <span class="card-heading">🎨 Cores da frente lisa</span>
+                <div id="flatStock" aria-label="Cores disponíveis"></div>
+                <label class="field-label" for="flatCount">Usar até</label>
+                <select id="flatCount">
+                    <option value="2">2 cores</option>
+                    <option value="3">3 cores</option>
+                    <option value="4" selected>4 cores</option>
+                </select>
+                <div id="flatMatches"></div>
+                <div id="flatBodyChoice" hidden>
+                    <label class="field-label" for="flatBody">Cor do verso e da argola</label>
+                    <select id="flatBody"></select>
+                </div>
+                <div id="flatSequence" aria-live="polite"></div>
+                <label class="field-label" for="flatProfile">Arquivo para sua impressora</label>
+                <select id="flatProfile" aria-describedby="flatProfileHint">
+                    <option value="ender" selected>Ender-3 V3 SE · 0,4 mm · manual</option>
+                    <option value="generic">Outra impressora · só modelo</option>
+                </select>
+                <p class="field-note" id="flatProfileHint" aria-live="polite"></p>
+                <details><summary>Altura da primeira camada</summary>
+                    <label class="field-label" for="flatLayer">Use a mesma altura no fatiador</label>
+                    <select id="flatLayer"><option value="0.08">0,08 mm</option><option value="0.12">0,12 mm</option><option value="0.16">0,16 mm</option><option selected value="0.20">0,20 mm</option><option value="0.24">0,24 mm</option></select>
+                </details>
+            </div>
+
             <div class="option-group">
                 <span class="card-heading">Identificação do chaveiro</span>
                 <div class="mini-guide">
                     <span class="mini-guide-icon">🏷️</span
                     ><span
-                        >Serve só pra identificar o arquivo baixado (ex.:
-                        <em>Ana_Chaveiro-do-Bob.stl</em>) — esse texto não
-                        aparece gravado na peça.</span
+                        >Esses nomes identificam o arquivo baixado e não aparecem gravados na peça.</span
                     >
                 </div>
                 <label
@@ -2698,20 +2745,6 @@
             </div>
 
             <div class="option-group" id="keychainBaseGroup">
-                <label class="mini-check"><input type="checkbox" id="flatFace"> <strong>Frente lisa em duas cores</strong></label>
-                <div id="flatOptions" hidden>
-                    <p class="field-note">A frente que você vê ficará encostada na mesa. Desenho e fundo dividem a primeira camada.</p>
-                    <label class="field-label" for="flatProfile">Arquivo para sua impressora</label>
-                    <select id="flatProfile" aria-describedby="flatProfileHint">
-                        <option value="ender" selected>Ender-3 V3 SE · 0,4 mm · 1 pausa</option>
-                        <option value="generic">Outra impressora · configurar a troca no fatiador</option>
-                    </select>
-                    <p class="field-note" id="flatProfileHint" aria-live="polite"></p>
-                    <details><summary>Altura da primeira camada</summary>
-                        <label class="field-label" for="flatLayer">Use a mesma altura no fatiador</label>
-                        <select id="flatLayer"><option selected value="0.08">0,08 mm</option><option value="0.12">0,12 mm</option><option value="0.16">0,16 mm</option><option value="0.20">0,20 mm</option><option value="0.24">0,24 mm</option></select>
-                    </details>
-                </div>
                 <label class="toggle-row">
                     <span class="toggle-title"
                         >Base maciça <small>(silhueta fundo)</small></span
@@ -3277,7 +3310,7 @@
                 </div>
             </div>
 
-            <div class="option-group">
+            <div class="option-group" id="standardColorGroup">
                 <span class="card-heading" style="color: var(--accent-pink);"
                     >🎨 Cores do produto</span
                 >
@@ -4104,6 +4137,12 @@
                 { id: 'local-preto', nome: 'Preto', cor: '#171717', precoKg: 80 },
                 { id: 'local-branco', nome: 'Branco', cor: '#ffffff', precoKg: 80 }
             ];
+            const flatStock = [
+                ...STATIC_AVAILABLE_FILAMENTS,
+                { id: 'local-vermelho', nome: 'Vermelho', cor: '#e34747' },
+                { id: 'local-dourado', nome: 'Dourado', cor: '#c9972f' }
+            ];
+            let flatArt = null;
             const VOOLT3D_VISUAL_COLORS = [
                 { nome: 'Vermelho Velvet', cor: '#b72d35' },
                 { nome: 'Verde Oliva Velvet', cor: '#657044' },
@@ -4248,6 +4287,7 @@
                     const img = new Image();
                     img.onload = function() {
                         cachedUploadedImage = img;
+                        flatArt = null;
                         document.getElementById('loadingText').textContent = 'Preparando seu modelo…';
                         if (productMode === 'lipbalm') {
                             setTimeout(() => createLipBalmModel(true), 50);
@@ -4255,7 +4295,7 @@
                             adaptPuzzleToImageAspect(img);
                             setTimeout(() => createPuzzleModel(true), 50);
                         } else {
-                            setTimeout(() => processImagePrecision(img), 50);
+                            runHeavyWithLoading('Preparando seu modelo…', () => processImagePrecision(img));
                         }
                     };
                     img.src = event.target.result;
@@ -4865,6 +4905,7 @@
                 const isLipbalm = productMode === 'lipbalm';
                 const isPuzzle = productMode === 'puzzle';
                 const isChaveiroOnly = !isLipbalm && !isPuzzle;
+                document.getElementById('flatModeSwitch').hidden = !isChaveiroOnly;
                 document.querySelectorAll('.generator-tab[data-mode]').forEach(tab => {
                     tab.classList.toggle('active', tab.dataset.mode === productMode);
                 });
@@ -4909,7 +4950,7 @@
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo ao redor do potinho.'
                     : isPuzzle
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo em cima das peças do quebra-cabeça.'
-                    : 'Envie sua imagem em preto e branco.';
+                    : 'Escolha uma arte em preto e branco ou ative a frente lisa para usar até 4 cores.';
             }
 
             document.getElementById('productModeSelect').addEventListener('change', (e) => {
@@ -4926,8 +4967,8 @@
                     runHeavyWithLoading('Atualizando modelo...', () => createLipBalmModel(true));
                 } else if (productMode === 'chaveiro') {
                     resetToDefaultCameraView();
-                    if (cachedSmoothBase.length > 0) {
-                        runHeavyWithLoading('Atualizando modelo...', () => createAccurate3DModel(cachedWidth, cachedHeight, true));
+                    if (cachedUploadedImage) {
+                        runHeavyWithLoading('Atualizando modelo...', () => processImagePrecision(cachedUploadedImage));
                     }
                 } else if (productMode === 'puzzle') {
                     resetToDefaultCameraView();
@@ -5024,19 +5065,185 @@
                 return kernelRequest;
             }
 
+            function rgbDistance(a, b) {
+                return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+            }
+
+            function nearestFlatColor(rgb, palette) {
+                let best = 0;
+                for (let i = 1; i < palette.length; i++) {
+                    if (rgbDistance(rgb, palette[i]) < rgbDistance(rgb, palette[best])) best = i;
+                }
+                return best;
+            }
+
+            // Use the most frequent solid tones as seeds. Pixels on softened edges
+            // are assigned afterwards so they don't consume a filament slot.
+            function flatRegions(pixels, inside, width, height, limit) {
+                const histogram = new Map();
+                const samples = new Array(inside.length);
+                for (let i = 0; i < inside.length; i++) {
+                    if (!inside[i]) continue;
+                    const p = i * 4;
+                    const rgb = pixels[p+3] < 128 ? [255,255,255] : [pixels[p], pixels[p+1], pixels[p+2]];
+                    const key = (rgb[0] >> 4) * 256 + (rgb[1] >> 4) * 16 + (rgb[2] >> 4);
+                    let bin = histogram.get(key);
+                    if (!bin) {
+                        bin = {rgb, weight:0, count:0};
+                        histogram.set(key, bin);
+                    }
+                    bin.count++;
+                    samples[i] = bin;
+                    if (i % width && i >= width && samples[i-1] === bin && samples[i-width] === bin) bin.weight++;
+                }
+                const bins = [...histogram.values()].sort((a,b) => b.weight - a.weight || b.count - a.count);
+                if (!bins.length) throw Error('Envie uma imagem com um desenho visível.');
+                const seeds = [bins[0].rgb];
+                const minWeight = Math.max(3, Math.floor(inside.length * 0.00004));
+                while (seeds.length < limit) {
+                    let next = null, best = 0;
+                    for (const bin of bins) {
+                        if (bin.weight < minWeight) continue;
+                        const distance = rgbDistance(bin.rgb, seeds[nearestFlatColor(bin.rgb, seeds)]);
+                        const score = Math.sqrt(bin.weight) * distance;
+                        if (distance > 65 ** 2 && score > best) {
+                            next = bin.rgb;
+                            best = score;
+                        }
+                    }
+                    if (!next) break;
+                    seeds.push(next);
+                }
+                for (const bin of bins) bin.slot = nearestFlatColor(bin.rgb, seeds);
+                const labels = new Int8Array(inside.length).fill(-1);
+                for (let i = 0; i < samples.length; i++) if (samples[i]) labels[i] = samples[i].slot;
+                // Filter isolated speckles without erasing one-pixel strokes.
+                for (let i = width + 1; i < labels.length - width - 1; i++) {
+                    if (!inside[i] || i % width === 0 || i % width === width-1) continue;
+                    const left = labels[i-1];
+                    if (left >= 0 && left === labels[i+1] && left === labels[i-width] && left === labels[i+width]) labels[i] = left;
+                }
+                const palette = flatStock.map(f => f.cor.slice(1).match(/../g).map(v => parseInt(v, 16)));
+                const available = new Set(palette.keys());
+                const slots = new Array(seeds.length);
+                // Reserve exact matches before assigning approximate ones.
+                while (available.size > palette.length - seeds.length) {
+                    let best = Infinity, region, color;
+                    seeds.forEach((rgb, index) => {
+                        if (slots[index] !== undefined) return;
+                        for (const candidate of available) {
+                            const distance = rgbDistance(rgb, palette[candidate]);
+                            if (distance < best) { best = distance; region = index; color = candidate; }
+                        }
+                    });
+                    slots[region] = color;
+                    available.delete(color);
+                }
+                const body = Math.max(0, slots.indexOf(1));
+                return {labels, seeds, slots, body, width, height};
+            }
+
+            function flatOrder(art) {
+                const order = art.slots.map((_, i) => i).filter(i => i !== art.body);
+                return [...order, art.body];
+            }
+
+            function flatColors(art) {
+                return flatOrder(art).map(i => flatStock[art.slots[i]]);
+            }
+
+            function flatMasks(art) {
+                if (art.masks) return art.masks;
+                const {labels, width, height} = art;
+                const mask = new Uint8Array(labels.length);
+                const trace = contours().size([width,height]).thresholds([0.5]);
+                // Nested masks keep adjacent colors on a shared edge. The last
+                // color is always the exact remainder of the complete silhouette.
+                const masks = flatOrder(art).slice(0,-1).map(slot => {
+                    for (let i = 0; i < labels.length; i++) if (labels[i] === slot) mask[i] = 1;
+                    return precomputeSmoothPolygons(trace(mask));
+                });
+                art.masks = masks;
+                return masks;
+            }
+
+            function refreshFlatSummary() {
+                const colors = flatArt ? flatColors(flatArt) : [];
+                const changes = Math.max(0, colors.length - 1);
+                const label = changes === 1 ? '1 pausa' : changes + ' pausas';
+                const layer = document.getElementById('flatLayer').selectedOptions[0].textContent;
+                const manual = usesManualEnderProfile();
+                document.getElementById('flatSequence').textContent = colors.length === 1
+                    ? colors[0].nome + ' · A arte tem uma só cor. Envie uma imagem com áreas de cores diferentes para usar mais.'
+                    : colors.length ? colors.map(f => f.nome).join(' → ') : 'Envie uma imagem para escolher as cores.';
+                document.getElementById('flatProfileHint').textContent = manual
+                    ? 'Abra como projeto no OrcaSlicer. ' + (changes ? label + ' na primeira camada (' + layer + '). A última cor segue até o fim.' : 'Primeira camada de ' + layer + '.')
+                    : 'Use ' + layer + ' na primeira camada. Configure as trocas no seu fatiador.';
+            }
+
+            function renderFlatMatches() {
+                const list = document.getElementById('flatMatches');
+                const body = document.getElementById('flatBody');
+                list.replaceChildren();
+                body.replaceChildren();
+                document.getElementById('flatBodyChoice').hidden = !flatArt || flatArt.slots.length < 2;
+                if (flatArt) {
+                    const title = document.createElement('span');
+                    title.className = 'field-label';
+                    title.textContent = 'Da imagem para o chaveiro';
+                    list.append(title);
+                    flatArt.slots.forEach((slot, i) => {
+                        const row = document.createElement('div');
+                        row.className = 'flat-match';
+                        const original = document.createElement('span');
+                        original.className = 'flat-dot';
+                        original.style.background = 'rgb(' + flatArt.seeds[i].join(',') + ')';
+                        const target = original.cloneNode();
+                        target.style.background = flatStock[slot].cor;
+                        const select = document.createElement('select');
+                        select.setAttribute('aria-label', 'Cor da área ' + (i + 1));
+                        flatStock.forEach((f, j) => select.add(new Option(f.nome, j, false, slot === j)));
+                        select.addEventListener('change', () => {
+                            const choice = Number(select.value);
+                            const other = flatArt.slots.indexOf(choice);
+                            if (other !== -1) flatArt.slots[other] = slot;
+                            flatArt.slots[i] = choice;
+                            renderFlatMatches();
+                            applyUpdateOnRelease();
+                        });
+                        row.append(original, '→', target, select);
+                        list.append(row);
+                        body.add(new Option(flatStock[slot].nome, i, false, flatArt.body === i));
+                    });
+                }
+                refreshFlatSummary();
+            }
+
+            const imageGuide = document.getElementById('imageModeGuide');
+            const originalImageGuide = imageGuide.innerHTML;
+            for (const color of flatStock) {
+                const sample = document.createElement('span');
+                const dot = document.createElement('i');
+                dot.className = 'flat-dot';
+                dot.style.backgroundColor = color.cor;
+                sample.append(dot, color.nome);
+                document.getElementById('flatStock').append(sample);
+            }
             function syncFlatControls() {
                 const flat = flatActive();
+                document.getElementById('standardColorGroup').hidden = flat;
+                imageGuide.innerHTML = flat
+                    ? 'Envie uma arte colorida, de preferência com fundo transparente. Ajuste as cores abaixo e veja a frente lisa na prévia.'
+                    : originalImageGuide;
                 if (productMode === 'chaveiro') {
                     document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
-                    document.getElementById('baseFilamentLabel').textContent = flat ? 'Cor do fundo' : 'Cor da base';
+                    document.querySelector('.panel-sub').textContent = flat
+                        ? 'Escolha até quatro cores para o seu chaveiro.'
+                        : 'Escolha uma arte em preto e branco ou ative a frente lisa para usar até 4 cores.';
                 }
                 document.getElementById('flatOptions').hidden = !flat;
-                if (flat) {
-                    const layerLabel = document.getElementById('flatLayer').selectedOptions[0].textContent;
-                    document.getElementById('flatProfileHint').textContent = usesManualEnderProfile()
-                        ? `Abra o 3MF como projeto no OrcaSlicer. Comece com o desenho e troque para o fundo na única pausa da primeira camada (${layerLabel}). O fundo segue até o fim.`
-                        : `Use ${layerLabel} na primeira camada do fatiador. Atribua um filamento ao desenho e outro ao fundo e configure a troca para sua impressora.`;
-                }
+                document.getElementById('keychainBaseGroup').hidden = flat;
+                if (flat) renderFlatMatches();
                 document.getElementById('baseToggle').disabled = flat;
                 document.querySelector('#downloadBtn .lbl').textContent = flat ? 'Baixar 3MF colorido' : 'Baixar modelo';
                 syncKeychainRingHeight();
@@ -5053,7 +5260,18 @@
                         alert('Não foi possível preparar a frente lisa. Tente ativar a opção novamente.');
                     }
                 }
-                if (productMode === 'chaveiro') applyUpdateOnRelease();
+                if (productMode === 'chaveiro' && cachedUploadedImage) {
+                    runHeavyWithLoading('Preparando seu desenho…', () => processImagePrecision(cachedUploadedImage));
+                }
+            });
+            document.getElementById('flatCount').addEventListener('change', () => {
+                if (cachedUploadedImage) runHeavyWithLoading('Separando as cores…', () => processImagePrecision(cachedUploadedImage));
+            });
+            document.getElementById('flatBody').addEventListener('change', event => {
+                flatArt.body = Number(event.target.value);
+                flatArt.masks = null;
+                refreshFlatSummary();
+                applyUpdateOnRelease();
             });
             document.getElementById('flatLayer').addEventListener('change', () => {
                 syncFlatControls();
@@ -5064,7 +5282,7 @@
 
             // Build once in millimeters, with the readable side facing the preview camera.
             // A half turn about Y at export puts this face on the bed without reversing lettering.
-            function makeFlatSolids({outline, artwork, thickness, layer, ring, cavity}) {
+            function makeFlatSolids({outline, masks, thickness, layer, ring, cavity}) {
                 const {CrossSection} = solidKernel;
                 const owned = [];
                 function keep(value) { owned.push(value); return value; }
@@ -5082,7 +5300,6 @@
                 }
                 try {
                     const silhouette = section(outline);
-                    const design = keep(section(artwork).intersect(silhouette));
                     let body = extrude(silhouette, thickness);
                     if (ring) {
                         const outer = disk(ring.outer, ring.center);
@@ -5094,9 +5311,18 @@
                         body = keep(body.subtract(extrude(disk(12.5, cavity.center), 0.5, cavity.z)));
                         if (cavity.icon.length) body = keep(body.subtract(extrude(section(cavity.icon), 0.2)));
                     }
-                    const inlay = extrude(design, layer, thickness - layer);
-                    const backing = keep(body.subtract(inlay));
-                    return [inlay, backing].map(solid => {
+                    let remaining = silhouette;
+                    const solids = [];
+                    for (const loops of masks) {
+                        const region = keep(remaining.intersect(section(loops)));
+                        if (region.isEmpty()) throw Error('Uma área ficou pequena demais. Reduza o número de cores.');
+                        const inlay = extrude(region, layer, thickness - layer);
+                        solids.push(inlay);
+                        remaining = keep(remaining.subtract(region));
+                        body = keep(body.subtract(inlay));
+                    }
+                    solids.push(body);
+                    return solids.map(solid => {
                         if (solid.isEmpty() || solid.status() !== 'NoError') throw Error('A imagem não formou uma área sólida.');
                         const mesh = solid.getMesh();
                         return {positions: mesh.vertProperties.slice(), indices: mesh.triVerts.slice()};
@@ -5125,29 +5351,76 @@
                     cavity = {center, z: wifi ? 1.2 : (thickness - 0.5) / 2, icon};
                 }
                 const layer = Number(document.getElementById('flatLayer').value);
+                const colors = flatColors(flatArt);
                 const parts = makeFlatSolids({
                     outline: cachedSmoothBase.map(p => p.outer.map(mm)),
-                    artwork: cachedSmoothRelief.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm))),
+                    masks: flatMasks(flatArt).map(polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)))),
                     thickness, layer, ring, cavity
                 });
-                exportGroup.userData.flat = {parts, thickness, layer};
-                currentReliefMaterial = new THREE.MeshStandardMaterial({color: visualPreviewColors.relief || selectedReliefColor || 0x151515, roughness: 0.4});
-                currentBaseMaterial.flatShading = currentReliefMaterial.flatShading = true;
+                exportGroup.userData.flat = {parts, thickness, layer, colors};
+                currentReliefMaterial = null;
                 parts.forEach(({positions, indices}, i) => {
                     const geo = new THREE.BufferGeometry();
                     geo.setAttribute('position', new THREE.BufferAttribute(positions.slice(), 3));
                     geo.setIndex(new THREE.BufferAttribute(indices, 1));
                     geo.scale(1 / scale, 1 / scale, 1);
                     geo.computeVertexNormals();
-                    const mesh = new THREE.Mesh(geo, i === 0 ? currentReliefMaterial : currentBaseMaterial);
-                    mesh.userData.materialRole = i === 0 ? 'relief' : 'base';
+                    const isBody = i === parts.length - 1;
+                    const material = isBody ? currentBaseMaterial : new THREE.MeshStandardMaterial({roughness: 0.4});
+                    material.flatShading = true;
+                    material.color.set(colors[i].cor);
+                    const mesh = new THREE.Mesh(geo, material);
+                    mesh.userData.materialRole = isBody ? 'base' : 'relief';
                     exportGroup.add(mesh);
                 });
             }
 
-            function makeFlatFile(flat, colors, manual) {
+            function flatEnderProfile(colors, layer) {
+                const profile = JSON.parse(document.getElementById('manualPreset').textContent);
+                const settings = {
+                    initial_layer_print_height: String(layer),
+                    layer_height: '0.2',
+                    enable_prime_tower: '0',
+                    only_one_wall_first_layer: '1',
+                    only_one_wall_top: '0',
+                    bottom_surface_pattern: 'monotonicline',
+                    top_surface_pattern: 'hilbertcurve',
+                    wall_generator: 'arachne',
+                    wall_transition_angle: '55',
+                    initial_layer_line_width: '0.32',
+                    initial_layer_speed: ['20'],
+                    initial_layer_infill_speed: ['50'],
+                    initial_layer_travel_speed: '50%',
+                    top_shell_layers: '5',
+                    top_shell_thickness: '1',
+                    bottom_shell_layers: '3',
+                    ironing_type: 'no ironing'
+                };
+                Object.assign(profile, settings);
+                // One physical nozzle. Only filament-dependent vectors grow with the palette.
+                for (const key of ['filament_map', 'filament_type', 'filament_diameter', 'filament_density',
+                    'filament_flow_ratio', 'filament_settings_id', 'filament_max_volumetric_speed',
+                    'nozzle_temperature', 'nozzle_temperature_initial_layer', 'hot_plate_temp',
+                    'hot_plate_temp_initial_layer', 'textured_plate_temp', 'textured_plate_temp_initial_layer']) {
+                    profile[key] = colors.map(() => profile[key][0]);
+                }
+                profile.filament_colour = colors;
+                profile.first_layer_print_sequence = colors.map((_,i) => String(i + 1));
+                profile.inherits_group = [profile.print_settings_id, ...profile.filament_settings_id, profile.printer_settings_id];
+                profile.change_filament_gcode = '{if layer_num == 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}';
+                // Orca restores local defaults unless the project declares its overrides.
+                profile.different_settings_to_system = [
+                    Object.keys(settings).join(';'), ...colors.map(() => ''),
+                    'change_filament_gcode;manual_filament_change;single_extruder_multi_material'
+                ];
+                return profile;
+            }
+
+            function makeFlatFile(flat, manual) {
                 const {parts, thickness, layer} = flat;
-                const names = ['Desenho', 'Fundo e corpo'];
+                const colors = flat.colors.map(f => f.cor.toUpperCase());
+                const names = flat.colors.map((f, i) => (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + f.nome);
+                const groupId = parts.length + 2;
                 const objects = parts.map(({positions, indices}, i) => {
                     const vertices = [], triangles = [];
                     const fmt = v => Number(v.toFixed(6));
@@ -5161,22 +5434,16 @@
                 });
                 const entries = [];
                 const position = manual ? ' transform="1 0 0 0 1 0 0 0 1 110 110 0"' : '';
-                const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="4" type="model" name="Chaveiro de frente lisa"><components><component objectid="2"/><component objectid="3"/></components></object></resources><build><item objectid="4"${position}/></build></model>`;
+                const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
+                const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="Chaveiro de frente lisa"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
                 if (manual) {
-                    const profile = JSON.parse(document.getElementById('manualPreset').textContent);
-                    profile.initial_layer_print_height = String(layer);
-                    profile.filament_colour = colors;
-                    // M600 handles unloading and loading on this single-nozzle printer.
-                    profile.enable_prime_tower = '0';
-                    profile.change_filament_gcode = '{if layer_num == 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}';
-                    // Orca's desktop importer restores local defaults for settings not listed here.
-                    profile.different_settings_to_system = [
-                        'enable_prime_tower;initial_layer_print_height;layer_height;initial_layer_line_width;initial_layer_speed',
-                        '', '',
-                        'change_filament_gcode;manual_filament_change;single_extruder_multi_material'
-                    ];
+                    const profile = flatEnderProfile(colors, layer);
                     entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
-                    entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?><config><object id="4"><metadata key="name" value="Chaveiro"/><metadata key="extruder" value="2"/>${names.map((n,i)=>`<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('')}</object><plate><metadata key="plater_id" value="1"/><metadata key="first_layer_print_sequence" value="${profile.first_layer_print_sequence.join(' ')}"/><model_instance><metadata key="object_id" value="4"/><metadata key="instance_id" value="0"/></model_instance></plate></config>`});
+                    const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
+                    entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?>
+                        <config><object id="${groupId}"><metadata key="name" value="Chaveiro"/><metadata key="extruder" value="${parts.length}"/>${bindings}</object>
+                        <plate><metadata key="plater_id" value="1"/><metadata key="first_layer_print_sequence" value="${profile.first_layer_print_sequence.join(' ')}"/>
+                        <model_instance><metadata key="object_id" value="${groupId}"/><metadata key="instance_id" value="0"/></model_instance></plate></config>`});
                 }
                 entries.push({name:'3D/3dmodel.model',data:model},
                     {name:'_rels/.rels',data:'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="r0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'},
@@ -5188,12 +5455,14 @@
                 let blob;
                 if (flatActive()) {
                     if (!solidKernel) throw Error('Aguarde o carregamento da frente lisa.');
+                    if (!flatArt || flatArt.image !== cachedUploadedImage || flatArt.limit !== Number(document.getElementById('flatCount').value)) {
+                        throw Error('Aguarde a prévia da sua arte antes de baixar.');
+                    }
                     // Rebuild now in case a slider has a pending debounced update.
                     createAccurate3DModel(cachedWidth, cachedHeight);
-                    const flat = exportGroup.userData.flat;
+                    const flat = exportGroup?.userData.flat;
                     if (!flat) throw Error('Envie uma imagem com o desenho do chaveiro.');
-                    const colors = [currentReliefMaterial, currentBaseMaterial].map(m => '#' + m.color.getHexString().toUpperCase());
-                    blob = new Blob([makeFlatFile(flat, colors, usesManualEnderProfile())], {type:'model/3mf'});
+                    blob = new Blob([makeFlatFile(flat, usesManualEnderProfile())], {type:'model/3mf'});
                 } else {
                     blob = new Blob([new STLExporter().parse(exportGroup, {binary:true})], {type:'application/octet-stream'});
                 }
@@ -5221,7 +5490,9 @@
 
                 const stem = nameParts.join('_') || 'modelo_vetorizado';
                 if (!flatActive()) return stem + '.stl';
-                return stem + (usesManualEnderProfile() ? '_Ender3V3SE_troca-manual.3mf' : '_geometria.3mf');
+                const count = flatArt?.slots.length;
+                const suffix = count ? '_' + count + (count === 1 ? '-cor' : '-cores') : '';
+                return stem + suffix + (usesManualEnderProfile() ? '_Ender3V3SE_troca-manual.3mf' : '_geometria.3mf');
             }
 
             function hasRequiredStlNames() {
@@ -5744,10 +6015,12 @@
                 return exterior.map(shell => ({ outer: shell.outer, holes: [] }));
             }
             function processImagePrecision(img) {
+                if (productMode !== 'chaveiro' || img !== cachedUploadedImage) return;
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-                const maxSize = 600;
+                const flat = flatActive();
+                const maxSize = flat ? 850 : 600;
                 let w = img.width, h = img.height;
 
                 if (w > maxSize || h > maxSize) {
@@ -5755,24 +6028,57 @@
                     else { w = Math.floor(w * (maxSize / h)); h = maxSize; }
                 }
 
+                w = Math.max(1, w);
+                h = Math.max(1, h);
                 canvas.width = w; canvas.height = h;
-                ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, w, h);
+                if (!flat) {
+                    ctx.fillStyle = "#FFFFFF";
+                    ctx.fillRect(0, 0, w, h);
+                }
                 ctx.drawImage(img, 0, 0, w, h);
 
                 const imageData = ctx.getImageData(0, 0, w, h).data;
                 const values = new Float32Array(w * h);
 
-                for (let y = 0; y < h; y++) {
-                    for (let x = 0; x < w; x++) {
-                        const idx = (y * w + x) * 4;
-                        values[y * w + x] = 1.0 - (((imageData[idx] + imageData[idx+1] + imageData[idx+2]) / 3) / 255.0);
+                // Transparent margins define the cutout. On a white background,
+                // remove the exterior only, preserving white details inside.
+                let transparent = false;
+                if (flat) {
+                    for (let i = 3; i < imageData.length; i += 4) {
+                        if (imageData[i] < 32) { transparent = true; break; }
                     }
+                }
+                for (let i = 0; i < values.length; i++) {
+                    const p = i * 4;
+                    const r = imageData[p], g = imageData[p+1], b = imageData[p+2];
+                    if (!flat) values[i] = 1 - (r + g + b) / 765;
+                    else if (transparent) values[i] = imageData[p+3] >= 128 ? 1 : 0;
+                    else values[i] = Math.min(r,g,b) < 235 ? 1 : 0;
                 }
 
                 // Os mesmos vértices formam a parede externa da chapa e do relevo.
                 const reliefContours = contours().size([w, h]).thresholds([0.5])(values);
                 cachedSmoothRelief = precomputeSmoothPolygons(reliefContours);
                 cachedSmoothBase = solidSilhouette(cachedSmoothRelief);
+                if (flat) {
+                    const limit = Number(document.getElementById('flatCount').value);
+                    if (!cachedSmoothBase.length) {
+                        flatArt = null;
+                        clearActiveModel();
+                        renderFlatMatches();
+                        document.getElementById('flatSequence').textContent = 'Envie uma imagem com o desenho visível.';
+                        loadingDiv.style.display = 'none';
+                        return;
+                    }
+                    if (flatArt?.image !== img || flatArt.limit !== limit) {
+                        // Trace silhouette and color edges from the same pixel grid.
+                        const inside = floodFillOutside(values, w, h).map(exterior => 1 - exterior);
+                        flatArt = flatRegions(imageData, inside, w, h, limit);
+                        flatArt.image = img;
+                        flatArt.limit = limit;
+                    }
+                    renderFlatMatches();
+                }
                 cachedWidth = w;
                 cachedHeight = h;
                 // Tamanho real do objeto recortado (pode ser bem menor que o canvas
@@ -7063,7 +7369,9 @@
                         addFlatGeometry(width, height, scale, baseHeight);
                     } catch (error) {
                         console.error(error);
-                        alert('Confira o contorno da imagem. Não foi possível gerar a frente lisa.');
+                        document.getElementById('flatSequence').textContent = error.message || 'Confira o contorno da imagem.';
+                        clearActiveModel();
+                        return;
                     }
                 }
 
@@ -8235,6 +8543,7 @@
             }
 
             function applyFilamentColors() {
+                if (flatActive()) return;
                 // Atualiza a cor dos materiais já em cena, sem precisar reconstruir
                 // a geometria — troca instantânea, o loop animate() já redesenha.
                 const baseColor = visualPreviewColors.base || selectedBaseColor || (productMode === 'lipbalm' ? 0xffffff : 0xe0e0e0);
@@ -8449,8 +8758,8 @@
                     ? baseFilament
                     : getSelectedFilament('relief');
 
-                const basePriceKg = getFilamentPricePerKg(baseFilament);
-                const reliefPriceKg = getFilamentPricePerKg(reliefFilament);
+                const basePriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(baseFilament);
+                const reliefPriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(reliefFilament);
 
                 // Custo de material/tempo/energia/desgaste sempre calculado como se
                 // a peça estivesse no tamanho de referência (10mm) — não varia com
@@ -9700,7 +10009,8 @@
                     const qty = Math.max(1, parseInt(document.getElementById('orderQtyInput')?.value, 10) || 1);
                     const notes = orderExtraNotes ? orderExtraNotes.value.trim() : '';
 
-                    const corBase = getColorNameForOrder('base');
+                    const flatPalette = flatActive() && flatArt ? flatColors(flatArt) : null;
+                    const corBase = flatPalette ? flatPalette.at(-1).nome : getColorNameForOrder('base');
                     const corRelevo = getColorNameForOrder('relief');
 
                     const linhas = [
@@ -9719,7 +10029,8 @@
                             ? `Cor do produto: ${corBase || 'a confirmar'}`
                             : `Cor da base: ${corBase || 'a confirmar'}`,
                     ];
-                    if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
+                    if (flatPalette) linhas.push('Cores da frente em ordem: ' + flatPalette.map(f => f.nome).join(' → '));
+                    else if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
                     if (isPuzzle) {
                         linhas.push(
 
@@ -9734,7 +10045,7 @@
                     } else {
                         linhas.push(
                             `Base maciça: ${isChaveiroOnly && !!document.getElementById('baseToggle')?.checked ? 'sim' : 'não'}`,
-                            flatActive() ? 'Acabamento: frente lisa em duas cores' : `Altura do relevo: ${isChaveiroOnly ? (document.getElementById('reliefHeightInput')?.value ?? '') + ' mm' : 'não se aplica'}`,
+                            flatPalette ? 'Acabamento: frente lisa' : `Altura do relevo: ${isChaveiroOnly ? (document.getElementById('reliefHeightInput')?.value ?? '') + ' mm' : 'não se aplica'}`,
                             `Argola para chaveiro: ${isChaveiroOnly && !!document.getElementById('ringToggle')?.checked ? 'sim' : 'não'}`
                         );
                     }
