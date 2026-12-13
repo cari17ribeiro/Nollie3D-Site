@@ -418,6 +418,7 @@
                 background: #fff; color: var(--text-dark); font: 700 12px 'Nunito', sans-serif;
             }
             #flatOptions .field-note { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+            #flatOptions #flatCutHint {margin:0 0 10px}
             #flatOptions summary { cursor: pointer; font-size: 12px; font-weight: 800; margin: 10px 0; }
             #flatOptions .flat-match {
                 display: grid; grid-template-columns: 22px 14px 22px 1fr;
@@ -1374,6 +1375,13 @@ body.has-keychain-art #canvas-container {
             </div>
 
             <div id="flatOptions" class="option-group" hidden>
+                <label class="field-label" for="flatCut">Fundo da imagem</label>
+                <select id="flatCut" aria-describedby="flatCutHint">
+                    <option value="auto" selected>Recorte automático</option>
+                    <option value="tight">Recorte rente</option>
+                    <option value="keep">Manter fundo</option>
+                </select>
+                <p id="flatCutHint" class="field-note" aria-live="polite">O recorte vale para a prévia e para o 3MF.</p>
                 <span class="card-heading">🎨 Cores da frente lisa</span>
                 <div id="flatStock" aria-label="Cores disponíveis"></div>
                 <label class="field-label" for="flatCount">Usar até</label>
@@ -5199,9 +5207,146 @@ body.has-keychain-art #canvas-container {
                 return best;
             }
 
+            // Estimate the background from all four edges. A few corners
+            // covered by the artwork should not determine the entire cutout.
+            function flatBorder(pixels, width, height) {
+                const border = [];
+                for (let x = 0; x < width; x++) {
+                    border.push(4 * x, 4 * ((height - 1) * width + x));
+                }
+                for (let y = 0; y < height; y++) {
+                    border.push(4 * y * width, 4 * (y * width + width - 1));
+                }
+                const color = [0, 1, 2].map(channel => {
+                    const samples = border.map(p => pixels[p + channel]).sort((a, b) => a - b);
+                    return samples[Math.floor(samples.length / 2)];
+                });
+                const delta = p => Math.max(Math.abs(pixels[p] - color[0]),
+                    Math.abs(pixels[p+1] - color[1]), Math.abs(pixels[p+2] - color[2]));
+                const stable = border.filter(p => delta(p) <= 18).length >= 0.68 * border.length;
+                return {stable, delta};
+            }
+
+            // Ignore compression flecks when measuring the subject. Use the
+            // original color pixels again inside the inferred outline.
+            function flatComponents(mask, width) {
+                const queue = new Int32Array(mask.length);
+                const visited = new Uint8Array(mask.length);
+                let count = 0, area = 0, x0 = width, y0 = mask.length, x1 = 0, y1 = 0;
+                const minArea = Math.max(3, Math.round(mask.length / 50000));
+                for (let start = 0; start < mask.length; start++) {
+                    if (!mask[start] || visited[start]) continue;
+                    let head = 0, tail = 0;
+                    function push(i) {
+                        if (mask[i] && !visited[i]) {
+                            visited[i] = 1;
+                            queue[tail++] = i;
+                        }
+                    }
+                    push(start);
+                    while (head < tail) {
+                        const i = queue[head++], x = i % width;
+                        if (x) push(i - 1);
+                        if (x + 1 < width) push(i + 1);
+                        if (i >= width) push(i - width);
+                        if (i + width < mask.length) push(i + width);
+                    }
+                    if (tail < minArea) {
+                        for (let i = 0; i < tail; i++) mask[queue[i]] = 0;
+                        continue;
+                    }
+                    area += tail;
+                    if (tail >= minArea * 4) count++;
+                    for (let i = 0; i < tail; i++) {
+                        const x = queue[i] % width, y = Math.floor(queue[i] / width);
+                        x0 = Math.min(x, x0); x1 = Math.max(x, x1);
+                        y0 = Math.min(y, y0); y1 = Math.max(y, y1);
+                    }
+                }
+                return {count, area, span: Math.min(x1 - x0 + 1, y1 - y0 + 1)};
+            }
+
+            // Closing at two scales recovers dark strokes connected to a dark
+            // background. Keep the core only, then restore individual tips.
+            function flatEnvelope(mask, w, h, radius, inset) {
+                const pad = radius + 1, pw = w + 2 * pad, ph = h + 2 * pad;
+                const padded = new Uint8Array(pw * ph);
+                for (let y = 0; y < h; y++) {
+                    padded.set(mask.subarray(y * w, (y + 1) * w), (y + pad) * pw + pad);
+                }
+                const grown = fastDilate(padded, pw, ph, radius);
+                const outside = floodFillOutside(grown, pw, ph);
+                const depth = chamferDistanceToValue(outside, pw, ph, 1);
+                const result = new Uint8Array(mask.length);
+                for (let y = 0; y < h; y++) {
+                    const row = (y + pad) * pw + pad;
+                    for (let x = 0; x < w; x++) result[y*w+x] = depth[row+x] > radius + inset;
+                }
+                return result;
+            }
+
+            function flatSilhouette(pixels, w, h, mode) {
+                const mask = new Uint8Array(w * h);
+                let clear = 0;
+                for (let i = 0; i < mask.length; i++) {
+                    mask[i] = pixels[4*i+3] >= 128;
+                    if (!mask[i]) clear++;
+                }
+                const full = () => ({mask: mask.fill(1), hint: 'Imagem inteira, sem recorte.'});
+                if (mode === 'keep') return full();
+                if (clear >= Math.max(1, mask.length * 0.001)) {
+                    return {mask, hint: 'Recorte pela transparência da imagem.'};
+                }
+
+                const {stable, delta} = flatBorder(pixels, w, h);
+                if (!stable && mode === 'auto') {
+                    return {mask: mask.fill(1), hint: 'Fundo variado. Para tentar um recorte, escolha “Recorte rente”.'};
+                }
+                let contrast = 0;
+                for (let i = 0; i < mask.length; i++) contrast = Math.max(contrast, delta(i*4));
+                if (contrast < 12) return full();
+                const threshold = Math.min(60, Math.max(8, contrast * 0.25));
+                for (let i = 0; i < mask.length; i++) mask[i] = delta(i*4) >= threshold;
+                const {count, area, span} = flatComponents(mask, w);
+                if (!area) return full();
+                if (mode === 'auto' && count >= 2 && span >= 16) {
+                    const radius = fraction => Math.max(1, Math.round(span * fraction));
+                    const core = flatEnvelope(mask, w, h, radius(0.073), radius(0.048));
+                    for (let i = 0; i < mask.length; i++) core[i] |= mask[i];
+                    const merged = flatEnvelope(core, w, h, radius(0.019), radius(0.006));
+                    for (let i = 0; i < mask.length; i++) merged[i] |= mask[i];
+                    const outline = flatEnvelope(merged, w, h, radius(0.008), 0);
+                    for (let i = 0; i < mask.length; i++) mask[i] |= outline[i];
+                }
+                return {mask, trimmed: true, hint: 'Fundo recortado. Confira o contorno na prévia.'};
+            }
+
+            // At softened edges a mix of two inks can be closer to a third
+            // ink in RGB space. Reassign that mix to one of its two endpoints.
+            function flatEdgeColor(rgb, seeds) {
+                const nearest = nearestFlatColor(rgb, seeds);
+                const distance = rgbDistance(rgb, seeds[nearest]);
+                if (distance < 42 ** 2) return nearest;
+                let best = Math.min(38 ** 2, distance * 0.2), slot = nearest;
+                for (let i = 0; i < seeds.length; i++) {
+                    for (let j = i + 1; j < seeds.length; j++) {
+                        const a = seeds[i], b = seeds[j];
+                        const axis = b.map((v, k) => v - a[k]);
+                        const t = axis.reduce((s, v, k) => s + v * (rgb[k] - a[k]), 0) / rgbDistance(a, b);
+                        if (t <= 0 || t >= 1) continue;
+                        const error = rgbDistance(rgb, a.map((v, k) => v + t * axis[k]));
+                        if (error < best) {
+                            best = error;
+                            slot = t < 0.5 ? i : j;
+                        }
+                    }
+                }
+                return slot;
+            }
+
             // Use the most frequent solid tones as seeds. Pixels on softened edges
             // are assigned afterwards so they don't consume a filament slot.
-            function flatRegions(pixels, inside, width, height, limit) {
+            function flatRegions(pixels, inside, width, height, limit, trimmed) {
                 const histogram = new Map();
                 const samples = new Array(inside.length);
                 for (let i = 0; i < inside.length; i++) {
@@ -5236,7 +5381,8 @@ body.has-keychain-art #canvas-container {
                     if (!next) break;
                     seeds.push(next);
                 }
-                for (const bin of bins) bin.slot = nearestFlatColor(bin.rgb, seeds);
+                const match = trimmed ? flatEdgeColor : nearestFlatColor;
+                for (const bin of bins) bin.slot = match(bin.rgb, seeds);
                 const labels = new Int8Array(inside.length).fill(-1);
                 for (let i = 0; i < samples.length; i++) if (samples[i]) labels[i] = samples[i].slot;
                 // Filter isolated speckles without erasing one-pixel strokes.
@@ -5253,8 +5399,13 @@ body.has-keychain-art #canvas-container {
                     let best = Infinity, region, color;
                     seeds.forEach((rgb, index) => {
                         if (slots[index] !== undefined) return;
+                        // Warm, light tones should keep their hue even when
+                        // white is available and the source has no white ink.
+                        const [r,g,b] = rgb;
+                        const warm = r > g && g > b && g - b > (r - b) * 0.32;
                         for (const candidate of available) {
-                            const distance = rgbDistance(rgb, palette[candidate]);
+                            const loss = warm && flatStock[candidate].id === 'local-branco' ? (r - b) ** 2 : 0;
+                            const distance = rgbDistance(rgb, palette[candidate]) + loss;
                             if (distance < best) { best = distance; region = index; color = candidate; }
                         }
                     });
@@ -5398,7 +5549,7 @@ body.has-keychain-art #canvas-container {
                 const flat = flatActive();
                 document.getElementById('standardColorGroup').hidden = flat;
                 imageGuide.innerHTML = flat
-                    ? 'Envie uma arte colorida, de preferência com fundo transparente. O 3MF já vem com a frente virada para a mesa.'
+                    ? 'Envie um JPG ou PNG. O recorte automático reconhece transparência e fundos uniformes. A frente do 3MF já fica virada para a mesa.'
                     : originalImageGuide;
                 document.getElementById('flatOptions').hidden = !flat;
                 if (isKeychain()) {
@@ -5416,9 +5567,14 @@ body.has-keychain-art #canvas-container {
                     flat ? 'Baixar 3MF colorido' : isKeychain() ? 'Baixar STL' : 'Baixar modelo';
                 syncKeychainRingHeight();
             }
-            document.getElementById('flatCount').addEventListener('change', () => {
-                if (cachedUploadedImage) runHeavyWithLoading('Separando as cores…', () => processImagePrecision(cachedUploadedImage));
-            });
+            function reprocessFlatArtwork(event) {
+                if (!flatActive() || !cachedUploadedImage) return;
+                clearTimeout(debounceTimer);
+                const message = event.target.id === 'flatCut' ? 'Recortando sua arte…' : 'Separando as cores…';
+                runHeavyWithLoading(message, () => processImagePrecision(cachedUploadedImage));
+            }
+            document.getElementById('flatCut').addEventListener('change', reprocessFlatArtwork);
+            document.getElementById('flatCount').addEventListener('change', reprocessFlatArtwork);
             document.getElementById('flatBody').addEventListener('change', event => {
                 flatArt.body = Number(event.target.value);
                 flatArt.masks = null;
@@ -5624,7 +5780,9 @@ body.has-keychain-art #canvas-container {
                 let blob;
                 if (flatActive()) {
                     if (!solidKernel) throw Error('Aguarde o carregamento da frente lisa.');
-                    if (!flatArt || flatArt.image !== cachedUploadedImage || flatArt.limit !== Number(document.getElementById('flatCount').value)) {
+                    if (!flatArt || flatArt.image !== cachedUploadedImage ||
+                        flatArt.cut !== document.getElementById('flatCut').value ||
+                        flatArt.limit !== Number(document.getElementById('flatCount').value)) {
                         throw Error('Aguarde a prévia da sua arte antes de baixar.');
                     }
                     // Rebuild now in case a slider has a pending debounced update.
@@ -6211,22 +6369,18 @@ body.has-keychain-art #canvas-container {
                 ctx.drawImage(img, 0, 0, w, h);
 
                 const imageData = ctx.getImageData(0, 0, w, h).data;
-                const values = new Float32Array(w * h);
-
-                // Transparent margins define the cutout. On a white background,
-                // remove the exterior only, preserving white details inside.
-                let transparent = false;
+                const cut = document.getElementById('flatCut').value;
+                let values, silhouette;
                 if (flat) {
-                    for (let i = 3; i < imageData.length; i += 4) {
-                        if (imageData[i] < 32) { transparent = true; break; }
+                    silhouette = flatSilhouette(imageData, w, h, cut);
+                    values = silhouette.mask;
+                    document.getElementById('flatCutHint').textContent = silhouette.hint;
+                } else {
+                    values = new Float32Array(w * h);
+                    for (let i = 0; i < values.length; i++) {
+                        const p = i * 4;
+                        values[i] = 1 - (imageData[p] + imageData[p+1] + imageData[p+2]) / 765;
                     }
-                }
-                for (let i = 0; i < values.length; i++) {
-                    const p = i * 4;
-                    const r = imageData[p], g = imageData[p+1], b = imageData[p+2];
-                    if (!flat) values[i] = 1 - (r + g + b) / 765;
-                    else if (transparent) values[i] = imageData[p+3] >= 128 ? 1 : 0;
-                    else values[i] = Math.min(r,g,b) < 235 ? 1 : 0;
                 }
 
                 // Os mesmos vértices formam a parede externa da chapa e do relevo.
@@ -6234,6 +6388,10 @@ body.has-keychain-art #canvas-container {
                 cachedSmoothRelief = flat ? flatPolygons(reliefContours) : precomputeSmoothPolygons(reliefContours);
                 cachedSmoothBase = solidSilhouette(cachedSmoothRelief);
                 if (flat) {
+                    if (cachedSmoothBase.length > 1) {
+                        document.getElementById('flatCutHint').textContent =
+                            'O desenho ficou com partes separadas. Para uma peça única, escolha “Manter fundo”.';
+                    }
                     const limit = Number(document.getElementById('flatCount').value);
                     if (!cachedSmoothBase.length) {
                         flatArt = null;
@@ -6243,12 +6401,13 @@ body.has-keychain-art #canvas-container {
                         loadingDiv.style.display = 'none';
                         return;
                     }
-                    if (flatArt?.image !== img || flatArt.limit !== limit) {
+                    if (flatArt?.image !== img || flatArt.limit !== limit || flatArt.cut !== cut) {
                         // Trace silhouette and color edges from the same pixel grid.
                         const inside = floodFillOutside(values, w, h).map(exterior => 1 - exterior);
-                        flatArt = flatRegions(imageData, inside, w, h, limit);
+                        flatArt = flatRegions(imageData, inside, w, h, limit, silhouette.trimmed);
                         flatArt.image = img;
                         flatArt.limit = limit;
+                        flatArt.cut = cut;
                     }
                     renderFlatMatches();
                 }
