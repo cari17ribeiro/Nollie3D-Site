@@ -5493,7 +5493,7 @@ body.has-keychain-art #canvas-container {
                     ? colors[0].nome + ' · A arte tem uma só cor. Envie uma imagem com áreas de cores diferentes para usar mais.'
                     : colors.length ? colors.map(f => f.nome).join(' → ') : 'Envie uma imagem para escolher as cores.';
                 document.getElementById('flatProfileHint').textContent = manual
-                    ? 'Abra como projeto no OrcaSlicer. ' + (changes ? label + ' na primeira camada (' + layer + '). A última cor segue até o fim.' : 'Primeira camada de ' + layer + '.')
+                    ? 'Abra e fatie no OrcaSlicer. Torre de purga incluída. ' + (changes ? label + ' apenas nas trocas de cor da primeira camada (' + layer + '). A última cor segue até o fim.' : 'Primeira camada de ' + layer + '.')
                     : 'Use ' + layer + ' na primeira camada. Configure as trocas no seu fatiador.';
             }
 
@@ -5705,7 +5705,8 @@ body.has-keychain-art #canvas-container {
                 const settings = {
                     initial_layer_print_height: String(layer),
                     layer_height: '0.2',
-                    enable_prime_tower: '0',
+                    enable_prime_tower: '1',
+                    purge_in_prime_tower: '1',
                     only_one_wall_first_layer: '1',
                     only_one_wall_top: '0',
                     bottom_surface_pattern: 'monotonicline',
