@@ -736,14 +736,18 @@ function Manager() {
                                             </div>
 
                                             {/* Caixa da Prateleira (Shelf) */}
-                                            <div className="relative bg-slate-900/40 backdrop-blur-md border border-slate-700/50 rounded-3xl rounded-tl-none p-6 pt-10 overflow-hidden shadow-2xl">
+                                            <div className="relative bg-slate-900/40 backdrop-blur-md border border-slate-700/50 rounded-3xl rounded-tl-none px-6 pt-10 pb-7 overflow-hidden shadow-2xl">
 
-                                                {/* Tubos de madeira (Dowels) no fundo */}
-                                                <div className="absolute bottom-[42px] left-0 right-0 h-4 bg-gradient-to-b from-[#d4a373] to-[#b58c5c] border-y border-[#8b653c] shadow-inner z-0"></div>
-                                                <div className="absolute bottom-4 left-0 right-0 h-4 bg-gradient-to-b from-[#b58c5c] to-[#8b653c] border-y border-[#5e4122] shadow-[inset_0_4px_6px_rgba(0,0,0,0.3)] z-0"></div>
+                                                {/* Prateleira de madeira, abaixo dos rótulos dos rolos */}
+                                                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8 z-0">
+                                                    <div className="absolute inset-x-0 top-0 h-2 bg-gradient-to-b from-[#f1cf9c] via-[#d7a96e] to-[#bc8550] shadow-[0_2px_7px_rgba(0,0,0,0.3)]"></div>
+                                                    <div className="absolute inset-x-0 top-2 h-4 bg-gradient-to-b from-[#b57b48] via-[#8d5933] to-[#704326] border-y border-[#efc48b]/35 shadow-[inset_0_2px_4px_rgba(255,235,195,0.16),inset_0_-3px_5px_rgba(27,14,8,0.4)]"></div>
+                                                    <div className="absolute inset-x-0 bottom-0 h-3 bg-gradient-to-b from-[#704326] to-[#38251c] border-t border-[#e2b77b]/35 shadow-[0_5px_12px_rgba(0,0,0,0.42)]"></div>
+                                                    <div className="absolute left-0 right-0 top-[11px] h-px opacity-35 bg-gradient-to-r from-transparent via-[#f6d6a4] to-transparent"></div>
+                                                </div>
 
                                                 {/* Fileira de Filamentos */}
-                                                <div className="relative z-10 flex items-end gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                                                <div className="relative z-10 flex items-end gap-2 overflow-x-auto pb-1 custom-scrollbar">
                                                     {mats.map(filament => {
                                                         const percent = filament.weight_current / filament.weight_initial;
                                                         return (
