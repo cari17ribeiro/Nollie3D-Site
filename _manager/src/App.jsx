@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import * as LucideIcons from 'lucide-react';
+import {local, invitation, paired, logout, request} from './access';
+import Team,{Pair} from './Team';
 
 const Icon = ({ name, size = 20, className = '' }) => {
     const LucideIcon = LucideIcons[name];
@@ -215,20 +217,25 @@ const EXPENSE_CATEGORIES = [
 const FILAMENT_MATERIALS = ["PLA", "ABS", "PETG", "TPU", "Resina", "Outro"];
 
 export default function App() {
+    if(!local && (invitation || !paired())) return <Pair/>;
+    return <Manager/>;
+}
+
+function Manager() {
     const [state,setState] = useState(null);
     const [failure,setFailure] = useState('');
+    const [offline,setOffline] = useState(false);
     const {orders=[],expenses=[],filaments=[],initial=[],colors=[],pending=''} = state || {};
     async function save(action,id,item) {
         setIsLoading(true);
         try {
-            const response = await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({action,id,item,revision:state?.revision})});
-            const next=await response.json();
-            if (!response.ok) throw Error(next.error);
+            const next=await request({action,id,item,revision:state?.revision});
             setState(next);
+            setOffline(false);
             setFailure('');
             return true;
         } catch(error) {
+            if(!local&&!paired()) return location.reload();
             setFailure(error.message);
             if(action!=='read') alert(error.message);
             return false;
@@ -261,6 +268,29 @@ export default function App() {
     const [printFilamentId, setPrintFilamentId] = useState('');
     const [printWeight, setPrintWeight] = useState('');
     const [selectedSpoolForHistory, setSelectedSpoolForHistory] = useState(null);
+    const revision=state?.revision;
+    useEffect(()=>{
+        if(revision===undefined||isLoading)return;
+        let stopped=false,waiting=false;
+        async function sync(){
+            if(document.hidden||waiting)return;
+            waiting=true;
+            try{
+                const next=await request({action:'sync',revision});
+                if(stopped)return;
+                setOffline(false);
+                if(!next.unchanged && !editingOrder && !historyModalOpen){
+                    setState(current=>current.revision<next.revision?next:current);
+                }
+            }catch{
+                if(!local&&!paired())location.reload();
+                if(!stopped)setOffline(true);
+            }finally{waiting=false;}
+        }
+        const timer=setInterval(sync,15000);
+        document.addEventListener('visibilitychange',sync);
+        return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',sync)};
+    },[revision,isLoading,editingOrder,historyModalOpen]);
 
     // Forms
     const [newOrder, setNewOrder] = useState({ client: '', phone: '', description: '', price: '', paymentLink: '' });
@@ -424,10 +454,11 @@ export default function App() {
     </main>;
     // --- TELA PRINCIPAL ---
     return (
-        <div className="flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
+        <div className="flex h-dvh overflow-hidden bg-slate-950 font-sans text-slate-200">
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-emerald-950/10 via-transparent to-transparent pointer-events-none"></div>
 
             {/* Sidebar */}
+            {sidebarOpen&&<button aria-label="Fechar menu" onClick={()=>setSidebarOpen(false)} className="fixed inset-0 bg-black/60 z-30 lg:hidden"/>}
             <aside className={`fixed inset-y-0 left-0 z-40 w-72 bg-slate-900/80 backdrop-blur-2xl border-r border-white/5 transform transition-transform duration-300 lg:relative lg:translate-x-0 flex flex-col ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="p-8 pb-6 flex items-center gap-4">
                     <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.2)]">
@@ -449,6 +480,7 @@ export default function App() {
                         { id: 'kanban', icon: 'LayoutGrid', label: 'Pedidos' },
                         { id: 'stock', icon: 'Database', label: 'Estoque' },
                         { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
+                        ...(local?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
                     ].map(item => (
                         <button
                             key={item.id}
@@ -469,6 +501,7 @@ export default function App() {
                         </span>
                     </div>
                     <a href="https://nollie3d.com/personalizar.html#chaveiros-chapados" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
+                    {!local&&<button className="block mt-4 text-red-300" onClick={()=>confirm('Desconectar? Para entrar de novo, peça outro convite.')&&logout()}>Desconectar aparelho</button>}
                 </div>
             </aside>
 
@@ -484,8 +517,10 @@ export default function App() {
                 </header>
 
                 <div className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
+                    {local&&view==='team'&&<Team/>}
+                    {offline&&<div role="status" className="mb-4 text-orange-200">Sem conexão com o computador. Tentando reconectar…</div>}
                     {(pending || failure) && <div role="alert" className="mb-4 flex items-center flex-wrap gap-3 rounded-xl p-4 bg-orange-950 text-orange-100">
-                       {failure || 'Dados salvos neste computador. Publicação pendente. '+pending}
+                       {failure || 'Dados salvos no computador da Nollie. Publicação pendente. '+pending}
                        <Button onClick={()=>failure?location.reload():save('retry')}>{failure?'Recarregar':'Reenviar cores'}</Button>
                     </div>}
 
@@ -625,7 +660,7 @@ export default function App() {
                                     {columns.map(col => {
                                         const colOrders = orders.filter(o => o.status === col.id);
                                         return (
-                                            <div key={col.id} className={`w-[340px] flex flex-col h-full bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/5 shadow-xl`}>
+                                            <div key={col.id} className={`w-[min(340px,82vw)] flex flex-col h-full bg-slate-900/40 backdrop-blur-xl rounded-3xl border border-white/5 shadow-xl`}>
                                                 {/* Column Header */}
                                                 <div className={`p-5 flex items-center justify-between border-b ${col.border} bg-slate-800/20 rounded-t-3xl`}>
                                                     <div className="flex items-center gap-3">

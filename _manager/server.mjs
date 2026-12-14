@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { teamAccess } from './team.mjs';
 
 const host = '127.0.0.1:47381';
 const folder = process.env.NOLLIE_DATA_DIR || join(homedir(), '.nollie-manager');
@@ -15,9 +16,9 @@ const save = db.prepare('INSERT OR REPLACE INTO state VALUES(1,?)');
 const load = () => JSON.parse(db.prepare('SELECT value FROM state WHERE id=1').get()?.value || 'null');
 const path = 'repos/cari17ribeiro/Nollie3D-Site/contents/filamentos.json';
 
-function github(args, data) {
+function github(args, data, endpoint=path) {
   return new Promise((resolve,reject) => {
-    const child = spawn('gh',['api',path,...args],{windowsHide:true, timeout:20000,env:{...process.env,GH_PROMPT_DISABLED:'1'}});
+    const child = spawn('gh',['api',endpoint,...args],{windowsHide:true, timeout:20000,env:{...process.env,GH_PROMPT_DISABLED:'1'}});
     let result = '';
     child.stdout.on('data',chunk => result+=chunk);
     child.stderr.resume();
@@ -105,7 +106,8 @@ async function handle(body) {
     state={orders:[],expenses:[],filaments:[],initial:colors,sha,revision:0,pending:''};
     save.run(JSON.stringify(state));
   }
-  if (body.action!=='read') {
+  if (body.action==='sync' && body.revision===state.revision) return {unchanged:true};
+  if (body.action!=='read' && body.action!=='sync') {
     check(body.revision===state.revision,'O painel foi atualizado em outra aba. Recarregue para continuar.');
     const before=JSON.stringify(catalog(state));
     edit(state,body);
@@ -118,12 +120,21 @@ async function handle(body) {
 }
 
 let queue=Promise.resolve();
+function enqueue(body,authorized=()=>true){
+  const job=queue.then(()=>{
+    check(authorized(),'Acesso revogado.');
+    return handle(body);
+  });
+  queue=job.catch(()=>{});
+  return job;
+}
+let admin;
 http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(req.headers.host!==host) return res.writeHead(403).end();
-  if(req.url==='/api') {
+  if(req.url==='/api'||req.url==='/team') {
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json')return res.writeHead(403).end();
     res.setHeader('Content-Type','application/json');
     try {
@@ -131,17 +142,18 @@ http.createServer(async(req,res)=>{
       req.setEncoding('utf8');
       for await(const chunk of req){input+=chunk;check(input.length<65536);}
       const body=JSON.parse(input);
-      const job=queue.then(()=>handle(body));
-      queue=job.catch(()=>{});
-      res.end(JSON.stringify(await job));
+      res.end(JSON.stringify(req.url==='/team'?admin(body):await enqueue(body)));
     } catch(error) {res.writeHead(400).end(JSON.stringify({error:error.message}));}
     return;
   }
-  const path=req.url==='/'?'/index.html':req.url;
+  const path=req.url==='/'?'/index.html':req.url.replace(/^\/manager\/assets\//,'/assets/');
   if(path!=='/index.html'&&!/^\/assets\/[\w.-]+\.(js|css)$/.test(path))return res.writeHead(404).end();
   try {
     const data=readFileSync(new URL('./dist'+path,import.meta.url));
     res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html; charset=utf-8');
     res.end(data);
   }catch{res.writeHead(404).end();}
-}).listen(47381,'127.0.0.1',()=>console.log('Painel em http://'+host+'/'));
+}).listen(47381,'127.0.0.1',()=>{
+  admin=teamAccess(db,github,enqueue);
+  console.log('Painel em http://'+host+'/');
+});
