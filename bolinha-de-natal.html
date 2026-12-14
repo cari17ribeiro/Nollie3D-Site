@@ -1764,6 +1764,7 @@ function ornamentPricing() {
     measured.set(model,value);return value;
   }
   function quote(model, value) {
+    if(!photos.length)return null;
     const mm=model?.diameter,qty=quantity(value);
     if(!Number.isFinite(mm)||mm<50||mm>100||!qty)return null;
     const mass=estimate(model);if(!mass)return null;
@@ -1772,8 +1773,9 @@ function ornamentPricing() {
     const energyCostCents=printHours*settings.printerW/1000*settings.electricityPerKwh*100;
     const machineCostCents=printHours*settings.wearPerHour*100;
     const laborCostCents=settings.laborPerPiece*100;
-    const totalCostCents=materialCostCents+energyCostCents+machineCostCents+laborCostCents;
-    const costFloorCents=Math.ceil(totalCostCents*settings.minimumMultiplier-1e-8);
+    const variableCostCents=materialCostCents+energyCostCents+machineCostCents;
+    const totalCostCents=variableCostCents+laborCostCents;
+    const costFloorCents=Math.ceil(variableCostCents*settings.minimumMultiplier-1e-8);
     const minimumCents=Math.max(settings.minimumUnitCents,costFloorCents);
     const baseCents=Math.max(settings.minimumUnitCents,Math.ceil(minimumCents/(1-settings.maxDiscount)));
     const common={...mass,diameter:mm,quantity:qty,printHours,materialCostCents,energyCostCents,machineCostCents,laborCostCents,totalCostCents,costFloorCents,minimumCents,baseCents};
@@ -1783,7 +1785,7 @@ function ornamentPricing() {
     const discountedCents=Math.round(baseCents*(1-tierDiscount));
     const unitCents=Math.max(minimumCents,discountedCents),discountLimited=unitCents>discountedCents;
     const discount=discountLimited?(baseCents-unitCents)/baseCents:tierDiscount;
-    return {...common,wholesale:false,discount,tierDiscount,discountLimited,unitCents,totalCents:unitCents*qty};
+    return {...common,wholesale:false,discount,tierDiscount,discountLimited,unitCents,totalCents:unitCents*qty+laborCostCents};
   }
   const money=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const grams=value=>value.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' g';
@@ -1921,10 +1923,10 @@ function refreshOrderQuote(){
   $('budgetMaterialWeight').textContent=q?natalPrices.grams(q.estimatedGrams):'—';
   $('budgetBasePrice').textContent=q?fmt(q.baseCents):'—';
   $('budgetDiscount').textContent=q?(q.wholesale?'A combinar':(q.discount?'-'+natalPrices.percent(q.discount):'Sem desconto')+(q.discountLimited?' · valor mínimo':'')):'—';
-  $('budgetUnitPriceQty').textContent=q?(q.wholesale?'Sob consulta':fmt(q.unitCents)):'—';
+  $('budgetUnitPriceQty').textContent=q?(q.wholesale?'Sob consulta':fmt(Math.ceil(q.totalCents/q.quantity))):'—';
   $('budgetOrderTotal').textContent=$('orderPriceValue').textContent=q?(q.wholesale?'Sob consulta':fmt(q.totalCents)):'—';
   $('orderQtyLabel').textContent=validQty?'· '+validQty+(validQty===1?' unidade':' unidades'):'';
-  $('orderQuoteStatus').textContent=!validQty?'Informe uma quantidade inteira a partir de 1.':!state?'Aguardando o modelo atualizado…':!photos.length?'Envie suas fotos para calcular seu modelo; este valor usa o relevo do exemplo.':q.wholesale?'Solicite a cotação de atacado para este personalizado.':'Preço calculado para o tamanho e as opções do seu personalizado.';
+  $('orderQuoteStatus').textContent=!validQty?'Informe uma quantidade inteira a partir de 1.':!photos.length?'Envie suas fotos para ver o orçamento.':!state?'Aguardando o modelo atualizado…':q?.wholesale?'Solicite a cotação de atacado para este personalizado.':`Primeira unidade: ${fmt(q.unitCents+q.laborCostCents)}; adicionais: ${fmt(q.unitCents)} cada. Preparo e embalagem uma vez por pedido; frete à parte.`;
   $('orderNowBtn').disabled=!state||!photos.length;
   $('orderNowLabel').textContent=q?.wholesale?'Consultar atacado':'Encomendar agora';
   $('downloadOrderStlBtn').disabled=!state||!photos.length;
@@ -1942,8 +1944,9 @@ function renderOrderSummary(state){
     'Bolinha de Natal · '+state.p.diameter+' mm · '+natalSupportNames[state.p.support],
     state.photoCount+' foto(s) · '+q.quantity+(q.quantity===1?' unidade':' unidades')+' do mesmo modelo',
     'Cor da bolinha: '+(natalColorNames[state.color]||'Cor personalizada')+' ('+state.color.toUpperCase()+')',
-    q.wholesale?'Atacado: valor sob consulta.':fmt(q.unitCents)+' por unidade · Total estimado: '+fmt(q.totalCents),
-    'Tampa, alça escolhida e embalagem inclusas. LED e frete não incluídos.'
+    q.wholesale?'Atacado: valor sob consulta.':'Primeira unidade: '+fmt(q.unitCents+q.laborCostCents)+' · Adicionais: '+fmt(q.unitCents)+' cada · Total estimado: '+fmt(q.totalCents),
+    q.wholesale?'':'Preparo e embalagem por pedido: '+fmt(q.laborCostCents),
+    'Tampa e alça inclusas. LED e frete não incluídos.'
   ].join('\n');
 }
 function natalOrderMessage(state,notes){
@@ -1960,8 +1963,9 @@ function natalOrderMessage(state,notes){
     '', 'ORÇAMENTO ESTIMADO'
   ];
   if(q.wholesale)lines.push('Mais de 100 unidades: preço de atacado sob consulta.');
-  else lines.push('Preço antes do desconto: '+fmt(q.baseCents)+' / un.','Desconto por quantidade: '+natalPrices.percent(q.discount)+(q.discountLimited?' (limitado pelo valor mínimo)':''),
-    'Preço unitário final: '+fmt(q.unitCents),'TOTAL ESTIMADO: '+fmt(q.totalCents));
+  else lines.push('Preço do produto por unidade: '+fmt(q.unitCents),'Preparo e embalagem (uma vez por pedido): '+fmt(q.laborCostCents),
+    'Primeira unidade com preparo/embalagem: '+fmt(q.unitCents+q.laborCostCents),'Cada unidade adicional: '+fmt(q.unitCents),
+    'TOTAL ESTIMADO: '+fmt(q.totalCents));
   lines.push('Personalização e embalagem inclusas. LED e frete não incluídos.','',
     'Arquivo do modelo: '+state.fileName,'Vou anexar o arquivo baixado nesta conversa.');
   if(notes.trim())lines.push('','OBSERVAÇÕES: '+notes.trim());

@@ -3376,14 +3376,14 @@ body.has-keychain-art #canvas-container {
                     <span id="budgetEnergyCost">—</span>
                     <span>Desgaste da impressora:</span>
                     <span id="budgetWearCost">—</span>
-                    <span>Mão de obra/embalagem:</span>
+                    <span>Preparo e embalagem por pedido:</span>
                     <span id="budgetLaborCost">—</span>
                     <span>Custo real (etiqueta NFC):</span>
-                    <span id="budgetNfcCost">—</span> <span>Custo total:</span>
+                    <span id="budgetNfcCost">—</span> <span>Custo total (1 un.):</span>
                     <span id="budgetTotalCost">—</span>
                     <span>Taxa de tamanho (R$0,50/10mm):</span>
                     <span id="budgetSizeFee">—</span>
-                    <span class="hl">Preço base do produto (margem 65%):</span>
+                <span class="hl">Preço variável protegido (3×):</span>
                     <span id="budgetSellPrice" class="hl">—</span>
                 </div>
 
@@ -3475,14 +3475,14 @@ body.has-keychain-art #canvas-container {
                     <span id="orderQtyLabel">1 unidade</span> por:</span
                 >
                 <strong id="orderPriceValue" class="order-price"
-                    >R$ 0,00</strong
+                    >Envie uma imagem</strong
                 >
             </div>
             <div class="order-actions">
-                <button id="downloadBtn" type="button" class="btn-outline">
+                <button id="downloadBtn" type="button" class="btn-outline" disabled>
                     <span class="ic">⬇</span><span class="lbl">Baixar modelo</span>
                 </button>
-                <button id="orderNowBtn" type="button" class="btn-cta">
+                <button id="orderNowBtn" type="button" class="btn-cta" disabled>
                     <span class="lbl">Encomendar agora</span> →
                 </button>
             </div>
@@ -4054,72 +4054,20 @@ body.has-keychain-art #canvas-container {
             const DEFAULT_COST_PER_MM3_AT_100 = 0.000124; // PLA: 1,24 g/cm³ a R$100/kg
 
             // --- Custos operacionais (estudo de precificação — chaveiros 3D, Guarujá/SP) ---
-            // Filamento Voolt3D PLA fica na faixa de ~R$80 a R$130/kg conforme a linha
-            // (padrão/outlet ~R$80, premium/velvet/silk ~R$110-130), por isso o padrão
-            // de R$80/kg acima segue sendo uma base conservadora e editável por filamento.
+            // Preço de referência informado pela Nollie para o Voolt3D PLA: R$100/kg.
+            // O painel de estoque pode substituir esse preço para cada filamento.
             const ENERGY_PRICE_PER_KWH = 0.9146;
             const PRINTER_POWER_KW = 0.095;
             const PRINT_RATE_CM3_PER_HOUR = 12;         // cm³/hora — vazão típica para peças pequenas e detalhadas (chaveiros)
             const MIN_PRINT_TIME_HOURS = 0.35;          // piso de tempo por peça: aquecimento, nivelamento, purga e deslocamentos
             const PRINTER_DEPRECIATION_PER_HOUR = 0.50;
-            const LABOR_PACKAGING_COST = 6.00;          // R$/peça — preparo do arquivo, pós-processamento e embalagem
+            const LABOR_PACKAGING_COST = 6.00;          // R$/pedido — preparo, pós-processamento e embalagem
 
-            // --- Preço final por tamanho: curva EXPONENCIAL ---
-            // O preço de venda por peça deixou de ser "custo + margem + taxa fixa" e
-            // passou a ser uma curva exponencial: no tamanho mínimo (10mm) a peça
-            // custa o mínimo definido abaixo (já com tudo incluso — material, mão de
-            // obra e, se ligado, a etiqueta NFC); a partir daí o preço sobe cada vez
-            // mais rápido conforme o "Tamanho Máximo X/Y" aumenta, até o teto no
-            // tamanho máximo (100mm). O cálculo de custo real (material/energia/
-            // desgaste), logo abaixo, continua sendo mostrado no painel só como
-            // referência interna — não é mais ele que define o preço cobrado.
-            const REFERENCE_SIZE_MM = 10; // usado só pro cálculo de volume/custo de referência abaixo, não define mais o preço
+            // O preço usa o volume real da geometria gerada e a margem mínima abaixo.
+            const REFERENCE_SIZE_MM = 10; // fallback para a leitura de tamanho no painel de custos
+            const NFC_TAG_COST = 1.00; // custo real de cada etiqueta NFC
 
-            const MIN_UNIT_PRICE_NFC   = 5.00;   // preço da peça no tamanho mínimo ATUAL do slider, COM NFC (tudo incluso)
-            const MAX_UNIT_PRICE_NFC   = 150.00; // preço da peça no tamanho máximo ATUAL do slider, COM NFC
-            const PLAIN_DISCOUNT_VS_NFC = 0.20;  // sem NFC é sempre 20% mais barato que com NFC, no MESMO tamanho
-
-            // O tamanho mínimo pra caber a etiqueta NFC é calculado a partir da
-            // imagem (ver applyNfcDimensioning/lastNfcMinAllowedMm) e pode ser maior
-            // que 10mm. Ele é a âncora da curva SEMPRE — inclusive com o NFC
-            // desligado — porque sizeInput.min volta pra "10" quando o usuário
-            // desmarca o toggle (ver listener do nfcToggle), e se a curva seguisse
-            // esse valor ao vivo, o preço sem NFC deixava de bater com "80% do preço
-            // com NFC no mesmo tamanho" sempre que o mínimo mudava entre os dois
-            // estados. Usando sempre a mesma âncora (o mínimo real da imagem, com
-            // NFC calculado ou não), as duas curvas ficam paralelas de verdade — uma
-            // é sempre a outra × 0,8, em qualquer tamanho.
-            //
-            // O preço SEM NFC não tem curva própria — ele é sempre calculado a
-            // partir do preço COM NFC do mesmo tamanho, com o desconto fixo de
-            // PLAIN_DISCOUNT_VS_NFC. Isso garante, por construção, que o chaveiro
-            // sem NFC nunca custa mais que o com NFC no mesmo tamanho.
-            function exponentialUnitPrice(sizeMm, isNfc) {
-                const sizeInputEl = document.getElementById('sizeInput');
-                const minSizeMm = (lastNfcMinAllowedMm != null)
-                    ? lastNfcMinAllowedMm
-                    : (sizeInputEl && sizeInputEl.min !== '' ? parseFloat(sizeInputEl.min) : REFERENCE_SIZE_MM);
-                const maxSizeMm = sizeInputEl && sizeInputEl.max !== '' ? parseFloat(sizeInputEl.max) : 100;
-                const span = Math.max(1, maxSizeMm - minSizeMm); // evita divisão por zero se min==max
-                const rate = Math.log(MAX_UNIT_PRICE_NFC / MIN_UNIT_PRICE_NFC) / span;
-                const clampedSize = Math.min(Math.max(sizeMm, minSizeMm), maxSizeMm);
-                const nfcPrice = MIN_UNIT_PRICE_NFC * Math.exp(rate * (clampedSize - minSizeMm));
-                return isNfc ? nfcPrice : nfcPrice * (1 - PLAIN_DISCOUNT_VS_NFC);
-            }
-
-
-            const NFC_TAG_COST = 1.00;                  // custo real de compra da etiqueta NFC (só informativo no painel de custos)
-            // NFC_VALUE_ADD_STANDARD/BULK abaixo não entram mais no preço cobrado —
-            // o valor da NFC agora já está embutido na curva exponencial
-            // (MIN/MAX_UNIT_PRICE_NFC lá em cima). Mantidas só de referência.
-            const NFC_VALUE_ADD_STANDARD = 7.5;
-            const NFC_VALUE_ADD_BULK = 5.0;
-            const NFC_BULK_THRESHOLD = 15;              // não afeta mais o preço — mantido só de referência
-
-            // Não define mais o preço de venda (que agora segue a curva exponencial
-            // acima) — fica só pra calcular, no painel de custos, quanto sobraria de
-            // margem se o preço fosse baseado no custo real de material/energia/
-            // desgaste/mão de obra, como referência interna de lucratividade.
+            // Exibido apenas como referência de comparação no painel interno.
             const PROFIT_MARGIN = 0.65;
             const MINIMUM_UNIT_CHARGE = 10.00;
             const COST_MULTIPLIER_FLOOR = 3.00;
@@ -4188,9 +4136,12 @@ body.has-keychain-art #canvas-container {
                 cachedSmoothBase = [];
                 cachedSmoothRelief = [];
                 cachedWidth = cachedHeight = cachedObjPxWidth = cachedObjPxHeight = 0;
+                lastBaseVolumeMm3 = 0;
+                lastReliefVolumeMm3 = 0;
                 cachedNfcCenter = lastNfcMinAllowedMm = null;
                 cachedLipbalmMask = null;
                 clearActiveModel();
+                refreshBudget();
             }
 
             function useArtwork(img, name) {
@@ -8972,6 +8923,26 @@ body.has-keychain-art #canvas-container {
             // Chamada quando muda o filamento selecionado, o valor por kg de um
             // filamento cadastrado, ou a opção de NFC.
             function refreshBudget() {
+                const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                if (!cachedUploadedImage || lastBaseVolumeMm3 + lastReliefVolumeMm3 <= 0) {
+                    lastUnitSellPrice = 0;
+                    lastUnitMinimumPrice = MINIMUM_UNIT_CHARGE;
+                    lastLaborSellPrice = 0;
+                    for (const id of ['budgetVolume','budgetPrintTime','budgetMaterialCost','budgetEnergyCost','budgetWearCost','budgetLaborCost','budgetNfcCost','budgetTotalCost','budgetSizeFee','budgetSellPrice']) {
+                        const element = document.getElementById(id);
+                        if (element) element.textContent = cachedUploadedImage ? 'Gerando modelo…' : 'Envie uma imagem';
+                    }
+                    const unit = document.getElementById('budgetUnitPriceQty');
+                    const total = document.getElementById('orderPriceValue');
+                    const actionButtons = ['orderNowBtn', 'downloadBtn'];
+                    actionButtons.forEach(id => { const button = document.getElementById(id); if (button) button.disabled = true; });
+                    if (unit) unit.textContent = cachedUploadedImage ? 'Gerando modelo…' : 'Envie uma imagem';
+                    if (total) total.textContent = cachedUploadedImage ? 'Gerando modelo…' : 'Envie uma imagem';
+                    const note = document.getElementById('laborNote');
+                    if (note) note.textContent = cachedUploadedImage ? 'Aguarde o modelo atualizado para ver o orçamento.' : 'Envie uma imagem para calcular o orçamento. Frete à parte.';
+                    return;
+                }
+                ['orderNowBtn', 'downloadBtn'].forEach(id => { const button = document.getElementById(id); if (button) button.disabled = false; });
                 const baseFilament = getSelectedFilament('base');
                 // No porta-batom, relevo e corpo são impressos no mesmo filamento.
                 const reliefFilament = productMode === 'lipbalm'
@@ -9031,17 +9002,16 @@ body.has-keychain-art #canvas-container {
                 // cobrada uma única vez por pedido — ver calculateMultiUnitPrice().
                 const perUnitCost = materialCost + purgeCost + energyCost + wearCost + nfcTagCost;
 
-                // Preço de venda por peça: agora vem direto da curva exponencial por
-                // tamanho (já com tudo incluso — material, mão de obra e NFC quando
-                // ligado). Não depende mais do custo real calculado acima.
+                // Preparo e embalagem entram uma vez no pedido. Cada peça paga seu
+                // próprio material, energia, desgaste e etiqueta com margem 3x.
                 const totalCost = perUnitCost + LABOR_PACKAGING_COST;
-                const minimumCostPrice = Math.max(MINIMUM_UNIT_CHARGE, totalCost * COST_MULTIPLIER_FLOOR);
-                const productSellPrice = Math.max(minimumCostPrice, exponentialUnitPrice(targetSizeMm, isNfc));
+                const minimumCostPrice = Math.max(MINIMUM_UNIT_CHARGE, perUnitCost * COST_MULTIPLIER_FLOOR);
+                const productSellPrice = minimumCostPrice;
                 lastUnitMinimumPrice = minimumCostPrice;
-                const laborSellPrice = 0; // mão de obra não é mais cobrada à parte — já está dentro da curva exponencial
+                const laborSellPrice = LABOR_PACKAGING_COST;
 
                 lastUnitSellPrice = productSellPrice; // preço por peça, usado no cálculo de múltiplas unidades
-                lastLaborSellPrice = laborSellPrice;  // mantido em 0 — não há mais taxa fixa por pedido
+                lastLaborSellPrice = laborSellPrice;  // aplicado uma única vez ao pedido
 
                 // Custo real (referência interna) e quanto de margem sobra em cima
                 // dele com o preço exponencial de venda — só informativo no painel.
@@ -9065,11 +9035,11 @@ body.has-keychain-art #canvas-container {
                 if (materialEl) materialEl.textContent = fmtBRL(materialCost);
                 if (energyEl) energyEl.textContent = fmtBRL(energyCost);
                 if (wearEl) wearEl.textContent = fmtBRL(wearCost + purgeCost) + (purgeCost ? ` (inclui ${purgeGrams} g de purga)` : '');
-                if (laborEl) laborEl.textContent = fmtBRL(LABOR_PACKAGING_COST) + ' (custo real, referência)';
+                if (laborEl) laborEl.textContent = fmtBRL(LABOR_PACKAGING_COST) + ' por pedido';
                 if (nfcEl) nfcEl.textContent = isNfc ? fmtBRL(nfcTagCost) : '—';
                 if (totalEl) totalEl.textContent = fmtBRL(totalCost) + ` (margem de referência: ${fmtBRL(referenceMarginPrice)})`;
-                if (sizeFeeEl) sizeFeeEl.textContent = `curva exponencial (${targetSizeMm}mm)`;
-                if (sellEl) sellEl.textContent = fmtBRL(productSellPrice) + ' /peça';
+                if (sizeFeeEl) sizeFeeEl.textContent = `${targetSizeMm} mm`;
+                if (sellEl) sellEl.textContent = fmtBRL(productSellPrice) + ' /peça + preparo do pedido';
 
                 updateQuantityPricing(); // repropaga o novo preço unitário pro pedido de N unidades
             }
@@ -9094,12 +9064,22 @@ body.has-keychain-art #canvas-container {
             // então aqui só resta aplicar o desconto progressivo por quantidade.
             function calculateMultiUnitPrice(qty, productUnitPrice, isNfc, laborPrice) {
                 const clampedQty = Math.max(1, Math.min(MAX_ORDER_QUANTITY, Math.round(qty)));
-                const discount = getDiscountForQuantity(clampedQty);
-                const discountedProductPrice = Math.max(lastUnitMinimumPrice, productUnitPrice * (1 - discount));
+                const requestedDiscount = getDiscountForQuantity(clampedQty);
+                const discountedProductPrice = Math.max(lastUnitMinimumPrice, productUnitPrice * (1 - requestedDiscount));
+                const discount = productUnitPrice > 0 ? Math.max(0, 1 - discountedProductPrice / productUnitPrice) : 0;
                 const nfcValueAdd = 0; // já incluso no preço da peça — mantido só por compatibilidade com quem chama a função
                 const totalPrice = discountedProductPrice * clampedQty + laborPrice; // laborPrice fica em 0
                 const unitPrice = totalPrice / clampedQty;
-                return { quantity: clampedQty, discount, nfcValueAdd, laborPrice, unitPrice, totalPrice };
+                return {
+                    quantity: clampedQty,
+                    discount,
+                    nfcValueAdd,
+                    laborPrice,
+                    additionalUnitPrice: discountedProductPrice,
+                    firstUnitPrice: discountedProductPrice + laborPrice,
+                    unitPrice,
+                    totalPrice
+                };
             }
 
             // Lê a quantidade escolhida na UI, trava em MAX_ORDER_QUANTITY (mostrando
@@ -9111,6 +9091,13 @@ body.has-keychain-art #canvas-container {
 
                 let qty = parseInt(qtyInput.value, 10);
                 if (isNaN(qty) || qty < 1) qty = 1;
+                if (!cachedUploadedImage) {
+                    const unit = document.getElementById('budgetUnitPriceQty');
+                    const total = document.getElementById('orderPriceValue');
+                    if (unit) unit.textContent = 'Envie uma imagem';
+                    if (total) total.textContent = 'Envie uma imagem';
+                    return;
+                }
 
                 const wholesaleMsgEl = document.getElementById('wholesaleMsg');
                 if (qty > MAX_ORDER_QUANTITY) {
@@ -9148,7 +9135,11 @@ body.has-keychain-art #canvas-container {
 
                 const laborNoteEl = document.getElementById('laborNote');
                 if (laborNoteEl) {
-                    laborNoteEl.textContent = 'mão de obra e embalagem já embutidas no preço por peça, sem taxa fixa extra por pedido';
+                    const firstUnit = result.firstUnitPrice;
+                    const additional = result.additionalUnitPrice;
+                    laborNoteEl.textContent = qty > 1
+                        ? `Primeiro chaveiro: ${fmtBRL(firstUnit)}; cada adicional: ${fmtBRL(additional)}. Preparo e embalagem cobrados uma vez por pedido; frete à parte.`
+                        : `Primeiro chaveiro: ${fmtBRL(firstUnit)}, incluindo preparo e embalagem. Frete calculado à parte.`;
                 }
                 // Atualiza o estado visual das cores especiais conforme o total.
                 if (document.getElementById('baseColorSwatches')) renderFilamentSwatches();
