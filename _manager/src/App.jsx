@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import * as LucideIcons from 'lucide-react';
-import {local, invitation, paired, logout, request} from './access';
-import Team,{Pair} from './Team';
+import {request, logout, signedIn} from './access';
+import Team,{Entry} from './Team';
 
 const Icon = ({ name, size = 20, className = '' }) => {
     const LucideIcon = LucideIcons[name];
@@ -217,15 +217,15 @@ const EXPENSE_CATEGORIES = [
 const FILAMENT_MATERIALS = ["PLA", "ABS", "PETG", "TPU", "Resina", "Outro"];
 
 export default function App() {
-    if(!local && (invitation || !paired())) return <Pair/>;
-    return <Manager/>;
+
+    return signedIn() ? <Manager/> : <Entry/>;
 }
 
 function Manager() {
     const [state,setState] = useState(null);
     const [failure,setFailure] = useState('');
     const [offline,setOffline] = useState(false);
-    const {orders=[],expenses=[],filaments=[],initial=[],colors=[],pending=''} = state || {};
+    const {orders=[],expenses=[],filaments=[],initial=[],colors=[]} = state || {};
     async function save(action,id,item) {
         setIsLoading(true);
         try {
@@ -235,7 +235,6 @@ function Manager() {
             setFailure('');
             return true;
         } catch(error) {
-            if(!local&&!paired()) return location.reload();
             setFailure(error.message);
             if(action!=='read') alert(error.message);
             return false;
@@ -283,7 +282,6 @@ function Manager() {
                     setState(current=>current.revision<next.revision?next:current);
                 }
             }catch{
-                if(!local&&!paired())location.reload();
                 if(!stopped)setOffline(true);
             }finally{waiting=false;}
         }
@@ -447,10 +445,11 @@ function Manager() {
     const maxFinancialValue = Math.max(revenue, cost, Math.abs(profit), pendingRevenue, 1);
     const getBarHeight = (val) => chartMounted ? `${Math.max((val / maxFinancialValue) * 100, 5)}%` : '0%';
 
+
     if(!state) return <main className="min-h-screen grid place-content-center p-5 text-center gap-5">
       <h1 className="text-xl font-black">Nollie 3D · Gestão</h1>
       <p>{failure || 'Abrindo o painel…'}</p>
-      {failure && <Button onClick={()=>save('read')}>Tentar novamente</Button>}
+      {failure && <><Button onClick={()=>save('read')}>Tentar novamente</Button><button onClick={logout}>Sair da conta</button></>}
     </main>;
     // --- TELA PRINCIPAL ---
     return (
@@ -480,7 +479,7 @@ function Manager() {
                         { id: 'kanban', icon: 'LayoutGrid', label: 'Pedidos' },
                         { id: 'stock', icon: 'Database', label: 'Estoque' },
                         { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
-                        ...(local?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
+                        ...(state.admin?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
                     ].map(item => (
                         <button
                             key={item.id}
@@ -501,27 +500,27 @@ function Manager() {
                         </span>
                     </div>
                     <a href="https://nollie3d.com/personalizar.html#chaveiros-chapados" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
-                    {!local&&<button className="block mt-4 text-red-300" onClick={()=>confirm('Desconectar? Para entrar de novo, peça outro convite.')&&logout()}>Desconectar aparelho</button>}
+                    <div className="text-xs text-slate-400 truncate mt-4">{state.account}</div><button className="block mt-2 text-red-300" onClick={logout}>Sair da conta</button>
                 </div>
             </aside>
 
             {/* Main Content */}
             <main className="flex-1 flex flex-col relative overflow-hidden z-10">
-                <header className="h-20 flex items-center justify-between px-6 lg:hidden border-b border-white/5 bg-slate-900/80 backdrop-blur-xl sticky top-0 z-30">
-                    <button onClick={() => setSidebarOpen(true)} className="text-slate-300 p-2 bg-slate-800 rounded-lg"><Icon name="Menu" /></button>
+                <header className="h-20 shrink-0 flex items-center justify-between px-6 lg:hidden border-b border-white/5 bg-slate-900/80 backdrop-blur-xl sticky top-0 z-30">
+                    <button aria-label="Abrir menu" onClick={() => setSidebarOpen(true)} className="text-slate-300 p-2 bg-slate-800 rounded-lg"><Icon name="Menu" /></button>
                     <div className="flex items-center gap-2">
                         <Icon name="Box" className="text-emerald-500" size={24}/>
                         <span className="font-bold text-white text-lg">Nollie 3D</span>
                     </div>
-                    <button onClick={() => setView('new-order')} className="text-white bg-emerald-500 p-2 rounded-lg shadow-lg shadow-emerald-500/20"><Icon name="Plus" /></button>
+                    <button aria-label="Novo pedido" onClick={() => setView('new-order')} className="text-white bg-emerald-500 p-2 rounded-lg shadow-lg shadow-emerald-500/20"><Icon name="Plus" /></button>
                 </header>
 
                 <div className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
-                    {local&&view==='team'&&<Team/>}
-                    {offline&&<div role="status" className="mb-4 text-orange-200">Sem conexão com o computador. Tentando reconectar…</div>}
-                    {(pending || failure) && <div role="alert" className="mb-4 flex items-center flex-wrap gap-3 rounded-xl p-4 bg-orange-950 text-orange-100">
-                       {failure || 'Dados salvos no computador da Nollie. Publicação pendente. '+pending}
-                       <Button onClick={()=>failure?location.reload():save('retry')}>{failure?'Recarregar':'Reenviar cores'}</Button>
+                    {state.admin&&view==='team'&&<Team members={state.members} reload={()=>save("read")} busy={isLoading}/>}
+                    {offline&&<div role="status" className="mb-4 text-orange-200">Sem conexão com o painel. Tentando reconectar…</div>}
+                    {failure && <div role="alert" className="mb-4 flex items-center flex-wrap gap-3 rounded-xl p-4 bg-orange-950 text-orange-100">
+                       {failure}
+                       <Button onClick={()=>save('read')}>Atualizar dados</Button>
                     </div>}
 
                     {/* --- ANALYTICS DASHBOARD VIEW --- */}
@@ -714,7 +713,7 @@ function Manager() {
 
                             <section className="rounded-2xl border border-slate-700 bg-slate-900 p-5 mb-8">
                                 <h3 className="font-bold text-lg">Cores nos geradores</h3>
-                                <p className="text-sm text-slate-400 mb-4">{pending?'Aguardando publicação.':'Catálogo salvo no GitHub. O site pode levar alguns minutos para atualizar.'} Só o nome da cor e a amostra ficam públicos.</p>
+                                <p className="text-sm text-slate-400 mb-4">Os geradores consultam o estoque a cada 30 segundos. Só o nome da cor e a amostra ficam públicos.</p>
                                 <div className="flex flex-wrap gap-3">
                                 {colors.map(({nome,cor})=><div key={cor} className="inline-flex items-center gap-2 rounded-full bg-slate-800 px-3 py-2 text-sm">
                                     <span className="w-5 h-5 rounded-full ring-1 ring-white/30" style={{backgroundColor:cor}}/>{nome} <small>{cor}</small>

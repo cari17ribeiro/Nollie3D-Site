@@ -1,7 +1,6 @@
 // Only public labels and opaque RGB swatches leave the stock manager.
 (() => {
-  const base = new URL('filamentos.json', document.currentScript.src);
-  const raw = 'https://raw.githubusercontent.com/cari17ribeiro/Nollie3D-Site/main/filamentos.json';
+  const raw = 'https://nollie-gestao.nollie3d.workers.dev/cores';
   const subscribers = new Set();
   let current, pending = false;
   function normalize(rows) {
@@ -24,13 +23,13 @@
     pending = true;
     try {
       const version = '?v=' + Math.floor(Date.now()/30000);
-      const rows = await read(raw + version).catch(() => current ?? read(base.href + version));
+      const rows = await read(raw + version);
       if (JSON.stringify(rows) === JSON.stringify(current)) return;
       current = rows;
       for (const callback of subscribers) callback(current);
     } catch (error) {
       console.warn('Falha ao atualizar as cores',error);
-      if (!current) for (const callback of subscribers) callback(null);
+      if (current !== null) { current = null; for (const callback of subscribers) callback(null); }
     } finally { pending = false; }
   }
   window.observarCoresNollie = callback => {

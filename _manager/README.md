@@ -1,15 +1,15 @@
-# Painel da Nollie
+# Manager da Nollie
 
-Integração do painel de cari17ribeiro/nollie-manager (1d95cbd) ao site principal. A pasta iniciada por sublinhado fica fora do site gerado por Jekyll. O painel da equipe usa o servidor local e a interface pública compilada em manager/. Nunca copie dados para o repositório.
+Acesse https://nollie3d.com/manager/ pelo navegador. A conta administradora cria convites em Equipe e pode revogar o acesso ou redefinir a senha com outro convite. Envie cada link em particular. Ele só funciona uma vez, com o e-mail autorizado, e vence em 24 horas. A sessão dura sete dias. Todos os membros gerenciam pedidos, custos, estoque e resultados.
 
-Use Node 24, npm e GitHub CLI com acesso de escrita ao Nollie3D-Site. Instale cloudflared no PATH ou na pasta do servidor. Dentro de _manager, execute `npm ci`, `npm run build` e `npm start`. Abra http://127.0.0.1:47381/. Ao atualizar a interface, publique o index.html e assets de dist em manager/, preservando conexao.json. Mantenha uma única instância do servidor.
+## Publicação
 
-No PC, abra Equipe e crie um convite por aparelho. A pessoa deve ler o QR ou abrir o link no navegador habitual e aceitar em até 15 minutos. Depois, use https://nollie3d.com/manager/ no mesmo navegador. O acesso vale 90 dias, permite todas as operações financeiras e pode ser revogado no PC. Limpar os dados do navegador exige novo convite. Somente a interface local administra acessos.
+A interface usa React e Vite. Em _manager, execute `npm ci` e `npm run build` com Node 24. Substitua o index.html e os assets em manager/ pelos gerados em dist/. O GitHub Pages publica o site a partir de main. Mantenha o banco, links de ativação e credenciais fora do Git.
 
-O computador precisa estar ligado e conectado. O acesso externo usa um Cloudflare Quick Tunnel temporário, sem garantia de disponibilidade. O servidor renova o endereço em manager/conexao.json via GitHub CLI. Para uso contínuo, prefira um túnel gerenciado com endereço fixo. Apenas mensagens cifradas por dispositivo passam pelo túnel. Os convites e as chaves em painel.sqlite são sigilosos.
+O Worker nollie-gestao usa Wrangler 4 e D1 com a variável DB. A configuração está em wrangler.jsonc. Confirme a conta com `wrangler whoami`. O esquema de drizzle/0001_manager.sql já foi aplicado na produção. Teste com `wrangler deploy --dry-run` antes de publicar mudanças do serviço com `wrangler deploy`. Atualize src/endpoint.js e ../cores-nollie.js se o endereço do Worker mudar.
 
-Em Estoque, clique em Novo rolo. Informe o nome público e escolha a amostra ou reutilize uma das bolinhas coloridas. O lançamento registra a despesa e o rolo juntos. Um rolo com o mesmo RGB de uma cor inicial assume seu controle. Cores iniciais sem rolo podem ser retiradas pelo ×. O último rolo de cada RGB com saldo positivo define o nome no catálogo. A baixa no pedido ou a exclusão do último rolo disponível remove a cor. O custo de compra não altera os preços do site.
+## Dados
 
-O servidor usa a autorização do GitHub CLI para atualizar filamentos.json na main. Só o nome público e a cor são enviados. Se o envio falhar, use Reenviar cores após restabelecer o acesso. O painel não sobrescreve mudanças externas conflitantes.
+A tabela dashboard armazena o estado compartilhado e o catálogo na mesma atualização, com controle de revisão. O limite preventivo por estado é 1,8 MB. Planeje separar os registros por tabela antes de atingir esse volume. accounts, sessions e attempts controlam acesso e tentativas. Não há cadastro público. A recuperação de administrador exige acesso autorizado ao D1 para emitir outro convite, invalidando a geração de sessões anterior.
 
-Dados privados ficam em ~/.nollie-manager/painel.sqlite ou na pasta NOLLIE_DATA_DIR indicada pelo atalho. Faça uma cópia desse arquivo com o painel fechado para backup. Não inclua o banco em commits. O painel não importa registros do sistema anterior.
+O endereço /cores expõe somente nome e cor. Os geradores consultam a cada 30 segundos enquanto visíveis. Quando o serviço está indisponível, as cores são apenas uma simulação. O painel consulta alterações a cada 15 segundos. O plano gratuito tem cotas diárias e pode interromper o serviço ao atingir o limite.
