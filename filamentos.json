@@ -1,9 +1,5 @@
 [
   {
-    "nome": "Branco",
-    "cor": "#ffffff"
-  },
-  {
     "nome": "Vermelho",
     "cor": "#e34747"
   },
@@ -14,5 +10,9 @@
   {
     "nome": "Preto",
     "cor": "#171717"
+  },
+  {
+    "nome": "Branco",
+    "cor": "#ffffff"
   }
 ]
