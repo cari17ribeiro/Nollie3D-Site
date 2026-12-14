@@ -8968,8 +8968,10 @@ body.has-keychain-art #canvas-container {
             // Recalcula só o preço (barato — reaproveita o volume já calculado).
             // Chamada quando muda o filamento selecionado, o valor por kg de um
             // filamento cadastrado, ou a opção de NFC.
+            const currencyBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+            const fmtBRL = currencyBRL.format;
+
             function refreshBudget() {
-                const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 if (!cachedUploadedImage || lastBaseVolumeMm3 + lastReliefVolumeMm3 <= 0) {
                     lastUnitSellPrice = 0;
                     lastUnitMinimumPrice = MINIMUM_UNIT_CHARGE;
@@ -9062,8 +9064,6 @@ body.has-keychain-art #canvas-container {
                 // Custo real (referência interna) e quanto de margem sobra em cima
                 // dele com o preço exponencial de venda — só informativo no painel.
                 const referenceMarginPrice = totalCost * (1 + PROFIT_MARGIN); // "quanto seria" pelo modelo antigo (custo+margem)
-
-                const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
                 const volumeEl = document.getElementById('budgetVolume');
                 const timeEl = document.getElementById('budgetPrintTime');
@@ -9159,7 +9159,6 @@ body.has-keychain-art #canvas-container {
                 if (qtyRange) qtyRange.value = qty;
 
                 const isNfc = document.getElementById('nfcToggle').checked;
-                const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 const result = calculateMultiUnitPrice(qty, lastUnitSellPrice, isNfc, lastLaborSellPrice);
 
                 const discountEl = document.getElementById('budgetDiscount');
