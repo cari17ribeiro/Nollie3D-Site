@@ -210,6 +210,18 @@
                 font-weight: 600;
                 text-align: center;
             }
+            .mesh-status {
+                margin: 7px 0 0;
+                padding: 7px 9px;
+                border-radius: 8px;
+                background: #EAF7F6;
+                color: #166662;
+                font-size: 11px;
+                font-weight: 700;
+                line-height: 1.4;
+                text-align: center;
+            }
+            .mesh-status[data-state="error"] { background: #FFF0E8; color: #9F3D20; }
 
             .option-group {
                 margin-top: 12px;
@@ -1372,6 +1384,7 @@ body.has-keychain-art #canvas-container {
                     <span class="upload-filename" id="uploadFileName"
                         >Nenhum arquivo selecionado</span
                     >
+                    <p id="meshState" class="mesh-status" aria-live="polite" hidden></p>
                 </div>
             </div>
 
@@ -3935,6 +3948,13 @@ body.has-keychain-art #canvas-container {
                 return null; // ainda não calibrado nesta tela
             })();
             const loadingDiv = document.getElementById('loading');
+            function setMeshStatus(message = '', state = 'info') {
+                const status = document.getElementById('meshState');
+                if (!status) return;
+                status.textContent = message;
+                status.dataset.state = state;
+                status.hidden = !message;
+            }
 
             // Ajuda a garantir que o spinner de carregamento realmente apareça na
             // tela ANTES de qualquer trabalho síncrono pesado (reconstrução 3D,
@@ -3952,11 +3972,12 @@ body.has-keychain-art #canvas-container {
                     try {
                         if (revision !== renderRevision) return;
                         if (flatActive() && !solidKernel) await loadSolidKernel();
-                        if (revision === renderRevision) fn();
+                        if (revision === renderRevision) await fn();
                     } catch (error) {
                         if (revision !== renderRevision) return;
                         console.error(error);
                         clearActiveModel();
+                        setMeshStatus('Não foi possível gerar o modelo. Tente uma imagem JPG ou PNG com menos detalhes.', 'error');
                         alert('Não foi possível preparar o modelo. Tente carregar a imagem novamente.');
                     } finally {
                         if (revision === renderRevision) {
@@ -4138,6 +4159,7 @@ body.has-keychain-art #canvas-container {
                 cachedWidth = cachedHeight = cachedObjPxWidth = cachedObjPxHeight = 0;
                 lastBaseVolumeMm3 = 0;
                 lastReliefVolumeMm3 = 0;
+                flatReducedResolution = false;
                 cachedNfcCenter = lastNfcMinAllowedMm = null;
                 cachedLipbalmMask = null;
                 clearActiveModel();
@@ -4164,16 +4186,25 @@ body.has-keychain-art #canvas-container {
                 event.target.value = '';
                 const revision = ++renderRevision;
                 const url = URL.createObjectURL(file);
+                const fileName = document.getElementById('uploadFileName');
+                fileName.textContent = `Lendo ${file.name}…`;
+                setMeshStatus('Lendo sua imagem…');
                 document.getElementById('loadingText').textContent = 'Lendo sua imagem…';
                 loadingDiv.style.display = 'flex';
                 try {
                     const img = new Image();
-                    img.src = url;
-                    await img.decode();
+                    await new Promise((resolve, reject) => {
+                        img.onload = resolve;
+                        img.onerror = () => reject(new Error('Formato de imagem não suportado ou arquivo inválido.'));
+                        img.src = url;
+                    });
                     if (revision === renderRevision) useArtwork(img, file.name);
                 } catch (error) {
                     if (revision === renderRevision) {
                         loadingDiv.style.display = 'none';
+                        console.error(error);
+                        fileName.textContent = `Não foi possível abrir: ${file.name}`;
+                        setMeshStatus('Não consegui ler essa imagem. Tente JPG, PNG ou WebP.', 'error');
                         alert('Não consegui ler essa imagem. Tente um arquivo PNG ou JPG.');
                     }
                 } finally {
@@ -4995,6 +5026,7 @@ body.has-keychain-art #canvas-container {
 
             let solidKernel;
             let kernelRequest;
+            let flatReducedResolution = false;
             async function loadSolidKernel() {
                 if (!kernelRequest) {
                     const script = document.getElementById('solidKernelJs').textContent.trim();
@@ -6207,7 +6239,7 @@ body.has-keychain-art #canvas-container {
                 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
                 const flat = flatActive();
-                const maxSize = flat ? 850 : 600;
+                const maxSize = flat ? (flatReducedResolution ? 600 : 850) : 600;
                 let w = img.width, h = img.height;
 
                 if (w > maxSize || h > maxSize) {
@@ -6254,6 +6286,7 @@ body.has-keychain-art #canvas-container {
                         clearActiveModel();
                         renderFlatMatches();
                         document.getElementById('flatSequence').textContent = 'Envie uma imagem com o desenho visível.';
+                        setMeshStatus('Não encontrei um desenho visível nessa imagem. Tente outra imagem ou ajuste o recorte.', 'error');
                         loadingDiv.style.display = 'none';
                         return;
                     }
@@ -6303,6 +6336,11 @@ body.has-keychain-art #canvas-container {
 
                 document.getElementById('loadingText').textContent = 'Atualizando seu personalizado…';
                 createAccurate3DModel(w, h, true);
+                if (exportGroup?.children.length) {
+                    setMeshStatus('Prévia gerada. Você já pode personalizar e baixar o modelo.', 'success');
+                } else {
+                    setMeshStatus('Não consegui encontrar formas para montar o chaveiro. Tente outra imagem.', 'error');
+                }
                 loadingDiv.style.display = 'none';
             }
 
@@ -7561,12 +7599,20 @@ body.has-keychain-art #canvas-container {
                         console.error(error);
                         if (error instanceof WebAssembly.RuntimeError) {
                             solidKernel = kernelRequest = null;
+                            if (!flatReducedResolution && cachedUploadedImage) {
+                                flatReducedResolution = true;
+                                flatArt = null;
+                                setMeshStatus('Simplificando detalhes para concluir o modelo…');
+                                runHeavyWithLoading('Ajustando os detalhes da imagem…', () => processImagePrecision(cachedUploadedImage));
+                                return;
+                            }
                         }
                         const message = error.message?.startsWith('Uma área ficou pequena')
                             ? error.message
                             : 'Não foi possível montar a peça. Tente menos cores ou uma arte com contornos mais simples.';
                         document.getElementById('flatSequence').textContent = message;
                         document.getElementById('flatProfileHint').textContent = '';
+                        setMeshStatus(message, 'error');
                         clearActiveModel();
                         alert(message);
                         return;
