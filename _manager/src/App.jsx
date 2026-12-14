@@ -478,6 +478,7 @@ function Manager() {
                         { id: 'analytics', icon: 'PieChart', label: 'Dashboard' },
                         { id: 'kanban', icon: 'LayoutGrid', label: 'Pedidos' },
                         { id: 'stock', icon: 'Database', label: 'Estoque' },
+                        { id: 'calculator', icon: 'Calculator', label: 'Calculadora de preço' },
                         { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
                         ...(state.admin?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
                     ].map(item => (
@@ -517,6 +518,7 @@ function Manager() {
 
                 <div className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
                     {state.admin&&view==='team'&&<Team members={state.members} reload={()=>save("read")} busy={isLoading}/>}
+                    {view === 'calculator' && <PriceCalculator filaments={filaments} />}
                     {offline&&<div role="status" className="mb-4 text-orange-200">Sem conexão com o painel. Tentando reconectar…</div>}
                     {failure && <div role="alert" className="mb-4 flex items-center flex-wrap gap-3 rounded-xl p-4 bg-orange-950 text-orange-100">
                        {failure}
@@ -1162,3 +1164,55 @@ function Manager() {
         </div>
     );
 }
+
+function PriceCalculator({filaments}) {
+    const defaults={weight:20,time:2,multicolor:false,purge:3,electricity:0.9146,power:95,machinePerHour:0.50,markup:3};
+    const [form,setForm]=useState(()=>{
+        try{return {...defaults,...JSON.parse(localStorage.getItem('nollie-price-calculator-v1')||'{}')}}catch{return defaults}
+    });
+    const [filamentId,setFilamentId]=useState(()=>localStorage.getItem('nollie-price-filament-v1')||'');
+    const selected=filaments.find(f=>f.id===filamentId) || filaments.find(f=>f.weight_current>0);
+    const grams=Number(form.weight)||0;
+    const purge=form.multicolor?(Number(form.purge)||0):0;
+    const totalGrams=grams+purge;
+    const hours=Number(form.time)||0;
+    const materialCost=selected&&selected.weight_initial>0?totalGrams*selected.cost/selected.weight_initial:0;
+    const energyKwh=hours*(Number(form.power)||0)/1000;
+    const energyCost=energyKwh*(Number(form.electricity)||0);
+    const machineCost=hours*(Number(form.machinePerHour)||0);
+    const totalCost=materialCost+energyCost+machineCost;
+    const minimum=Math.max(10,totalCost);
+    const suggested=Math.max(10,totalCost*(Number(form.markup)||1));
+    const margin=suggested>0?(suggested-totalCost)/suggested*100:0;
+    function update(key,value){const next={...form,[key]:value};setForm(next);localStorage.setItem('nollie-price-calculator-v1',JSON.stringify(next))}
+    return <section className="max-w-6xl mx-auto w-full animate-fade-in pb-12 space-y-6">
+        <header><h1 className="text-3xl font-black text-white">Calculadora de preço</h1><p className="text-slate-400 mt-2">Estime o custo real do material, energia e uso da impressora, e defina um preço com lucro.</p></header>
+        <div className="grid xl:grid-cols-[1.2fr_.8fr] gap-6">
+            <div className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5 sm:p-7 space-y-5">
+                <h2 className="font-bold text-lg">Dados da peça</h2>
+                <Select label="Filamento usado" value={selected?.id||''} onChange={e=>{setFilamentId(e.target.value);localStorage.setItem('nollie-price-filament-v1',e.target.value)}}>
+                    {!filaments.some(f=>f.weight_current>0)&&<option value="">Cadastre rolos no Estoque</option>}
+                    {filaments.filter(f=>f.weight_current>0).map(f=><option key={f.id} value={f.id}>{f.label} · {f.material} · R$ {(f.cost/f.weight_initial*1000).toFixed(2)}/kg</option>)}
+                </Select>
+                <div className="grid sm:grid-cols-2 gap-4"><Input label="Peso da peça (g)" type="number" min="0" step="0.1" value={form.weight} onChange={e=>update('weight',e.target.value)}/><Input label="Tempo de impressão (horas)" type="number" min="0" step="0.1" value={form.time} onChange={e=>update('time',e.target.value)}/></div>
+                <label className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-950/50 p-4"><input type="checkbox" checked={form.multicolor} onChange={e=>update('multicolor',e.target.checked)} className="h-5 w-5 accent-emerald-400"/><span><strong>Impressão multicolor</strong><span className="block text-sm text-slate-400">Inclui material de purga no custo.</span></span></label>
+                {form.multicolor&&<Input label="Purga e descarte estimados (g)" type="number" min="0" step="0.1" value={form.purge} onChange={e=>update('purge',e.target.value)}/>}
+            </div>
+            <div className="rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-slate-900 to-emerald-950/35 p-5 sm:p-7 space-y-4">
+                <h2 className="font-bold text-lg">Preço calculado</h2>
+                <div className="grid grid-cols-2 gap-3"><Metric label="Filamento" value={money(materialCost)}/><Metric label="Energia" value={money(energyCost)}/><Metric label="Uso da impressora" value={money(machineCost)}/><Metric label="Custo total estimado" value={money(totalCost)}/></div>
+                <div className="rounded-xl bg-slate-950/70 p-4"><span className="text-sm text-slate-400">Mínimo para cobrir os custos</span><strong className="block text-2xl text-white mt-1">{money(minimum)}</strong><span className="text-xs text-slate-500">Piso comercial de R$ 10,00.</span></div>
+                <div className="rounded-xl bg-emerald-400/10 border border-emerald-300/20 p-4"><span className="text-sm text-emerald-100">Preço sugerido</span><strong className="block text-3xl text-emerald-300 mt-1">{money(suggested)}</strong><span className="text-xs text-emerald-100/70">Lucro bruto {money(suggested-totalCost)} · margem {margin.toFixed(0)}%</span></div>
+                <p className="text-xs text-slate-400">O custo dos rolos vem do valor de compra e do peso cadastrado no Estoque.</p>
+            </div>
+        </div>
+        <details className="rounded-2xl border border-slate-700 bg-slate-900/60 p-5"><summary className="cursor-pointer font-semibold">Ajustar parâmetros de energia, máquina e margem</summary>
+            <p className="text-sm text-slate-400 mt-3 mb-4">Valores iniciais estimados. Ajuste a tarifa usando sua conta de luz e o custo por hora conforme manutenção, depreciação e desgaste.</p>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"><Input label="Energia (R$/kWh)" type="number" min="0" step="0.0001" value={form.electricity} onChange={e=>update('electricity',e.target.value)}/><Input label="Potência média (W)" type="number" min="0" step="1" value={form.power} onChange={e=>update('power',e.target.value)}/><Input label="Desgaste e manutenção (R$/h)" type="number" min="0" step="0.05" value={form.machinePerHour} onChange={e=>update('machinePerHour',e.target.value)}/><Input label="Multiplicador de custo" type="number" min="1" step="0.1" value={form.markup} onChange={e=>update('markup',e.target.value)}/></div>
+            <p className="text-xs text-slate-500 mt-4">Referência inicial Bambu Lab A1 com PLA: cerca de 95 W médios. Energia inicial R$ 0,9146/kWh, média Brasil publicada para 2026. O multiplicador calcula preço sobre custo total, não só sobre o filamento.</p>
+        </details>
+    </section>
+}
+
+function money(value){return (Number.isFinite(value)?value:0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function Metric({label,value}){return <div className="rounded-xl bg-slate-950/55 p-3"><span className="text-xs text-slate-400">{label}</span><strong className="block mt-1 text-white">{value}</strong></div>}
