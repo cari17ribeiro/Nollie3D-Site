@@ -1730,7 +1730,7 @@ function softwareViewer(canvas){
 // shell's inner surfaces, cap and chosen eye. It is not the bounding sphere.
 function ornamentPricing() {
   const tiers = [[1,0],[2,.04],[5,.07],[10,.10],[20,.13],[50,.15]];
-  const settings=Object.freeze({reaisPerKg:100,density:1.24,consumptionReserve:.10,startupGrams:1,minimumMultiplier:3,minimumUnitCents:1000,maxDiscount:.15});
+  const settings=Object.freeze({reaisPerKg:100,density:1.24,consumptionReserve:.10,startupGrams:1,minimumMultiplier:3,minimumUnitCents:1000,maxDiscount:.15,printerW:95,electricityPerKwh:.9146,wearPerHour:.50,printRateGramsPerHour:12,minPrintHours:.35,laborPerPiece:6});
   const measured=new WeakMap();
   function quantity(value){
     if(String(value).trim()==='')return null;
@@ -1768,13 +1768,15 @@ function ornamentPricing() {
     if(!Number.isFinite(mm)||mm<50||mm>100||!qty)return null;
     const mass=estimate(model);if(!mass)return null;
     const materialCostCents=mass.estimatedGrams*settings.reaisPerKg/10;
-    const materialMinimumCents=Math.ceil(materialCostCents*settings.minimumMultiplier-1e-8);
-    const minimumCents=Math.max(settings.minimumUnitCents,materialMinimumCents);
-    // Leave room for existing quantity tiers. Even the largest automatic
-    // discount must never lower the selling price below R$10 or 3x PLA cost.
-    // Clamp the sale price, not the cost basis: the smallest model starts at R$10.
-    const baseCents=Math.max(settings.minimumUnitCents,Math.ceil(materialMinimumCents/(1-settings.maxDiscount)));
-    const common={...mass,diameter:mm,quantity:qty,materialCostCents,materialMinimumCents,minimumCents,baseCents};
+    const printHours=Math.max(settings.minPrintHours,mass.estimatedGrams/settings.printRateGramsPerHour);
+    const energyCostCents=printHours*settings.printerW/1000*settings.electricityPerKwh*100;
+    const machineCostCents=printHours*settings.wearPerHour*100;
+    const laborCostCents=settings.laborPerPiece*100;
+    const totalCostCents=materialCostCents+energyCostCents+machineCostCents+laborCostCents;
+    const costFloorCents=Math.ceil(totalCostCents*settings.minimumMultiplier-1e-8);
+    const minimumCents=Math.max(settings.minimumUnitCents,costFloorCents);
+    const baseCents=Math.max(settings.minimumUnitCents,Math.ceil(minimumCents/(1-settings.maxDiscount)));
+    const common={...mass,diameter:mm,quantity:qty,printHours,materialCostCents,energyCostCents,machineCostCents,laborCostCents,totalCostCents,costFloorCents,minimumCents,baseCents};
     if(qty>100) return {...common,wholesale:true,discount:null,tierDiscount:null,discountLimited:false,unitCents:null,totalCents:null};
     let tierDiscount=0;
     for(const [min,value] of tiers)if(qty>=min)tierDiscount=value;

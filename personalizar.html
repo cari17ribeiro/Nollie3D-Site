@@ -4050,18 +4050,18 @@ body.has-keychain-art #canvas-container {
             let currentReliefMaterial = null;
 
             // --- Orçamentação automática ---
-            const DEFAULT_PRICE_PER_KG = 80;          // R$/kg usado quando o filamento não tem valor informado
-            const DEFAULT_COST_PER_MM3_AT_80 = 0.000124; // custo de referência a R$80/kg
+            const DEFAULT_PRICE_PER_KG = 100;
+            const DEFAULT_COST_PER_MM3_AT_100 = 0.000124; // PLA: 1,24 g/cm³ a R$100/kg
 
             // --- Custos operacionais (estudo de precificação — chaveiros 3D, Guarujá/SP) ---
             // Filamento Voolt3D PLA fica na faixa de ~R$80 a R$130/kg conforme a linha
             // (padrão/outlet ~R$80, premium/velvet/silk ~R$110-130), por isso o padrão
             // de R$80/kg acima segue sendo uma base conservadora e editável por filamento.
-            const ENERGY_PRICE_PER_KWH = 0.95;          // R$/kWh médio (tarifa residencial/comercial em SP, com impostos)
-            const PRINTER_POWER_KW = 0.15;              // consumo médio de uma impressora FDM (hotend + mesa + motores) em operação
+            const ENERGY_PRICE_PER_KWH = 0.9146;
+            const PRINTER_POWER_KW = 0.095;
             const PRINT_RATE_CM3_PER_HOUR = 12;         // cm³/hora — vazão típica para peças pequenas e detalhadas (chaveiros)
             const MIN_PRINT_TIME_HOURS = 0.35;          // piso de tempo por peça: aquecimento, nivelamento, purga e deslocamentos
-            const PRINTER_DEPRECIATION_PER_HOUR = 0.45; // R$/hora — depreciação do equipamento + manutenção (bico, correias, mesa)
+            const PRINTER_DEPRECIATION_PER_HOUR = 0.50;
             const LABOR_PACKAGING_COST = 6.00;          // R$/peça — preparo do arquivo, pós-processamento e embalagem
 
             // --- Preço final por tamanho: curva EXPONENCIAL ---
@@ -4121,6 +4121,8 @@ body.has-keychain-art #canvas-container {
             // margem se o preço fosse baseado no custo real de material/energia/
             // desgaste/mão de obra, como referência interna de lucratividade.
             const PROFIT_MARGIN = 0.65;
+            const MINIMUM_UNIT_CHARGE = 10.00;
+            const COST_MULTIPLIER_FLOOR = 3.00;
 
             // Desconto progressivo por quantidade — reduz o preço unitário conforme o
             // volume do pedido, mas sempre sobre o preço já formado (custo + margem),
@@ -4137,6 +4139,7 @@ body.has-keychain-art #canvas-container {
             const WHOLESALE_MESSAGE = 'mais de 100 considerado atacado entre em contado pra discutir valores';
 
             let lastUnitSellPrice = 0; // preço unitário do produto (custo + margem, sem o valor agregado da NFC)
+            let lastUnitMinimumPrice = MINIMUM_UNIT_CHARGE;
             let lastLaborSellPrice = 0; // mão de obra/embalagem + margem, cobrada 1x por pedido (não por peça)
             let lastNfcMinAllowedMm = null; // menor tamanho possível pra essa imagem caber a etiqueta NFC (calculado por applyNfcDimensioning); null até ser calculado pela 1ª vez
             let lastBaseVolumeMm3 = 0;
@@ -8793,7 +8796,7 @@ body.has-keychain-art #canvas-container {
             function costPerMm3ForPricePerKg(pricePerKg) {
                 // O custo por mm³ escala proporcionalmente ao valor do filamento,
                 // usando R$80/kg → R$0,000124/mm³ como referência.
-                return DEFAULT_COST_PER_MM3_AT_80 * (pricePerKg / DEFAULT_PRICE_PER_KG);
+                return DEFAULT_COST_PER_MM3_AT_100 * (pricePerKg / DEFAULT_PRICE_PER_KG);
             }
 
             function applyFilamentColors() {
@@ -8978,22 +8981,17 @@ body.has-keychain-art #canvas-container {
                 const basePriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(baseFilament);
                 const reliefPriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(reliefFilament);
 
-                // Custo de material/tempo/energia/desgaste sempre calculado como se
-                // a peça estivesse no tamanho de referência (10mm) — não varia com
-                // o slider de "Tamanho Máximo X/Y". O volume real cresce com o
-                // quadrado do tamanho (a peça aumenta em X e Y, a altura não muda),
-                // então dividimos pelo quadrado da razão do tamanho atual para
-                // voltar ao volume equivalente a 10mm. Esse custo agora é só
-                // referência informativa — o preço cobrado vem da curva exponencial
-                // (exponentialUnitPrice), calculada mais abaixo.
                 const targetSizeMm = parseFloat(document.getElementById('sizeInput').value) || REFERENCE_SIZE_MM;
-                const referenceFactor = Math.pow(REFERENCE_SIZE_MM / targetSizeMm, 2);
-                const pricingBaseVolumeMm3 = lastBaseVolumeMm3 * referenceFactor;
-                const pricingReliefVolumeMm3 = lastReliefVolumeMm3 * referenceFactor;
+                const pricingBaseVolumeMm3 = lastBaseVolumeMm3;
+                const pricingReliefVolumeMm3 = lastReliefVolumeMm3;
 
                 const baseCost = pricingBaseVolumeMm3 * costPerMm3ForPricePerKg(basePriceKg);
                 const reliefCost = pricingReliefVolumeMm3 * costPerMm3ForPricePerKg(reliefPriceKg);
                 const materialCost = baseCost + reliefCost;
+                const palette = flatActive() ? (flatArt ? flatColors(flatArt) : []) : [];
+                const colorChanges = flatActive() ? Math.max(0, palette.length - 1) : (reliefFilament && baseFilament && reliefFilament.color !== baseFilament.color ? 1 : 0);
+                const purgeGrams = colorChanges * 5;
+                const purgeCost = purgeGrams * Math.max(basePriceKg, reliefPriceKg) / 1000;
 
                 // Volume real da peça no tamanho atual — exibido ao usuário como
                 // informação (quanto filamento a peça de fato consome). Não é usado
@@ -9007,7 +9005,7 @@ body.has-keychain-art #canvas-container {
 
                 // Tempo estimado de impressão, com piso mínimo por peça (aquecimento,
                 // nivelamento, purga e deslocamentos independem do tamanho da peça).
-                const printTimeHours = Math.max(MIN_PRINT_TIME_HOURS, pricingVolumeCm3 / PRINT_RATE_CM3_PER_HOUR);
+                const printTimeHours = Math.max(MIN_PRINT_TIME_HOURS, pricingVolumeCm3 / PRINT_RATE_CM3_PER_HOUR + colorChanges * 0.15);
 
                 // Energia elétrica consumida durante a impressão.
                 const energyCost = printTimeHours * PRINTER_POWER_KW * ENERGY_PRICE_PER_KWH;
@@ -9031,12 +9029,15 @@ body.has-keychain-art #canvas-container {
                 // pedido como um todo (preparo do arquivo, pós-processamento e uma
                 // única embalagem, mesmo com várias unidades dentro). Por isso é
                 // cobrada uma única vez por pedido — ver calculateMultiUnitPrice().
-                const perUnitCost = materialCost + energyCost + wearCost + nfcTagCost;
+                const perUnitCost = materialCost + purgeCost + energyCost + wearCost + nfcTagCost;
 
                 // Preço de venda por peça: agora vem direto da curva exponencial por
                 // tamanho (já com tudo incluso — material, mão de obra e NFC quando
                 // ligado). Não depende mais do custo real calculado acima.
-                const productSellPrice = exponentialUnitPrice(targetSizeMm, isNfc);
+                const totalCost = perUnitCost + LABOR_PACKAGING_COST;
+                const minimumCostPrice = Math.max(MINIMUM_UNIT_CHARGE, totalCost * COST_MULTIPLIER_FLOOR);
+                const productSellPrice = Math.max(minimumCostPrice, exponentialUnitPrice(targetSizeMm, isNfc));
+                lastUnitMinimumPrice = minimumCostPrice;
                 const laborSellPrice = 0; // mão de obra não é mais cobrada à parte — já está dentro da curva exponencial
 
                 lastUnitSellPrice = productSellPrice; // preço por peça, usado no cálculo de múltiplas unidades
@@ -9044,7 +9045,6 @@ body.has-keychain-art #canvas-container {
 
                 // Custo real (referência interna) e quanto de margem sobra em cima
                 // dele com o preço exponencial de venda — só informativo no painel.
-                const totalCost = perUnitCost + LABOR_PACKAGING_COST; // custo real estimado de 1 unidade
                 const referenceMarginPrice = totalCost * (1 + PROFIT_MARGIN); // "quanto seria" pelo modelo antigo (custo+margem)
 
                 const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -9064,7 +9064,7 @@ body.has-keychain-art #canvas-container {
                 if (timeEl) timeEl.textContent = printTimeHours.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' h';
                 if (materialEl) materialEl.textContent = fmtBRL(materialCost);
                 if (energyEl) energyEl.textContent = fmtBRL(energyCost);
-                if (wearEl) wearEl.textContent = fmtBRL(wearCost);
+                if (wearEl) wearEl.textContent = fmtBRL(wearCost + purgeCost) + (purgeCost ? ` (inclui ${purgeGrams} g de purga)` : '');
                 if (laborEl) laborEl.textContent = fmtBRL(LABOR_PACKAGING_COST) + ' (custo real, referência)';
                 if (nfcEl) nfcEl.textContent = isNfc ? fmtBRL(nfcTagCost) : '—';
                 if (totalEl) totalEl.textContent = fmtBRL(totalCost) + ` (margem de referência: ${fmtBRL(referenceMarginPrice)})`;
@@ -9095,7 +9095,7 @@ body.has-keychain-art #canvas-container {
             function calculateMultiUnitPrice(qty, productUnitPrice, isNfc, laborPrice) {
                 const clampedQty = Math.max(1, Math.min(MAX_ORDER_QUANTITY, Math.round(qty)));
                 const discount = getDiscountForQuantity(clampedQty);
-                const discountedProductPrice = productUnitPrice * (1 - discount);
+                const discountedProductPrice = Math.max(lastUnitMinimumPrice, productUnitPrice * (1 - discount));
                 const nfcValueAdd = 0; // já incluso no preço da peça — mantido só por compatibilidade com quem chama a função
                 const totalPrice = discountedProductPrice * clampedQty + laborPrice; // laborPrice fica em 0
                 const unitPrice = totalPrice / clampedQty;

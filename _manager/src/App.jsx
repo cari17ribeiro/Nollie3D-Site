@@ -1166,7 +1166,7 @@ function Manager() {
 }
 
 function PriceCalculator({filaments}) {
-    const defaults={weight:20,time:2,multicolor:false,purge:3,electricity:0.9146,power:95,machinePerHour:0.50,markup:3};
+    const defaults={weight:20,time:2,multicolor:false,purge:3,electricity:0.9146,power:95,machinePerHour:0.50,labor:6,markup:3};
     const [form,setForm]=useState(()=>{
         try{return {...defaults,...JSON.parse(localStorage.getItem('nollie-price-calculator-v1')||'{}')}}catch{return defaults}
     });
@@ -1180,9 +1180,10 @@ function PriceCalculator({filaments}) {
     const energyKwh=hours*(Number(form.power)||0)/1000;
     const energyCost=energyKwh*(Number(form.electricity)||0);
     const machineCost=hours*(Number(form.machinePerHour)||0);
-    const totalCost=materialCost+energyCost+machineCost;
-    const minimum=Math.max(10,totalCost);
-    const suggested=Math.max(10,totalCost*(Number(form.markup)||1));
+    const laborCost=Number(form.labor)||0;
+    const totalCost=materialCost+energyCost+machineCost+laborCost;
+    const minimum=Math.max(10,totalCost*3);
+    const suggested=Math.max(minimum,totalCost*Math.max(3,Number(form.markup)||3));
     const margin=suggested>0?(suggested-totalCost)/suggested*100:0;
     function update(key,value){const next={...form,[key]:value};setForm(next);localStorage.setItem('nollie-price-calculator-v1',JSON.stringify(next))}
     return <section className="max-w-6xl mx-auto w-full animate-fade-in pb-12 space-y-6">
@@ -1200,15 +1201,15 @@ function PriceCalculator({filaments}) {
             </div>
             <div className="rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-slate-900 to-emerald-950/35 p-5 sm:p-7 space-y-4">
                 <h2 className="font-bold text-lg">Preço calculado</h2>
-                <div className="grid grid-cols-2 gap-3"><Metric label="Filamento" value={money(materialCost)}/><Metric label="Energia" value={money(energyCost)}/><Metric label="Uso da impressora" value={money(machineCost)}/><Metric label="Custo total estimado" value={money(totalCost)}/></div>
-                <div className="rounded-xl bg-slate-950/70 p-4"><span className="text-sm text-slate-400">Mínimo para cobrir os custos</span><strong className="block text-2xl text-white mt-1">{money(minimum)}</strong><span className="text-xs text-slate-500">Piso comercial de R$ 10,00.</span></div>
+                <div className="grid grid-cols-2 gap-3"><Metric label="Filamento" value={money(materialCost)}/><Metric label="Energia" value={money(energyCost)}/><Metric label="Uso da impressora" value={money(machineCost)}/><Metric label="Preparo e embalagem" value={money(laborCost)}/><Metric label="Custo total estimado" value={money(totalCost)}/></div>
+                <div className="rounded-xl bg-slate-950/70 p-4"><span className="text-sm text-slate-400">Preço mínimo protegido</span><strong className="block text-2xl text-white mt-1">{money(minimum)}</strong><span className="text-xs text-slate-500">R$ 10,00 ou 3× o custo total, o que for maior.</span></div>
                 <div className="rounded-xl bg-emerald-400/10 border border-emerald-300/20 p-4"><span className="text-sm text-emerald-100">Preço sugerido</span><strong className="block text-3xl text-emerald-300 mt-1">{money(suggested)}</strong><span className="text-xs text-emerald-100/70">Lucro bruto {money(suggested-totalCost)} · margem {margin.toFixed(0)}%</span></div>
                 <p className="text-xs text-slate-400">O custo dos rolos vem do valor de compra e do peso cadastrado no Estoque.</p>
             </div>
         </div>
         <details className="rounded-2xl border border-slate-700 bg-slate-900/60 p-5"><summary className="cursor-pointer font-semibold">Ajustar parâmetros de energia, máquina e margem</summary>
             <p className="text-sm text-slate-400 mt-3 mb-4">Valores iniciais estimados. Ajuste a tarifa usando sua conta de luz e o custo por hora conforme manutenção, depreciação e desgaste.</p>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"><Input label="Energia (R$/kWh)" type="number" min="0" step="0.0001" value={form.electricity} onChange={e=>update('electricity',e.target.value)}/><Input label="Potência média (W)" type="number" min="0" step="1" value={form.power} onChange={e=>update('power',e.target.value)}/><Input label="Desgaste e manutenção (R$/h)" type="number" min="0" step="0.05" value={form.machinePerHour} onChange={e=>update('machinePerHour',e.target.value)}/><Input label="Multiplicador de custo" type="number" min="1" step="0.1" value={form.markup} onChange={e=>update('markup',e.target.value)}/></div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"><Input label="Energia (R$/kWh)" type="number" min="0" step="0.0001" value={form.electricity} onChange={e=>update('electricity',e.target.value)}/><Input label="Potência média (W)" type="number" min="0" step="1" value={form.power} onChange={e=>update('power',e.target.value)}/><Input label="Desgaste e manutenção (R$/h)" type="number" min="0" step="0.05" value={form.machinePerHour} onChange={e=>update('machinePerHour',e.target.value)}/><Input label="Preparo e embalagem (R$/peça)" type="number" min="0" step="0.5" value={form.labor} onChange={e=>update('labor',e.target.value)}/><Input label="Multiplicador de custo (mínimo 3×)" type="number" min="3" step="0.1" value={form.markup} onChange={e=>update('markup',e.target.value)}/></div>
             <p className="text-xs text-slate-500 mt-4">Referência inicial Bambu Lab A1 com PLA: cerca de 95 W médios. Energia inicial R$ 0,9146/kWh, média Brasil publicada para 2026. O multiplicador calcula preço sobre custo total, não só sobre o filamento.</p>
         </details>
     </section>
