@@ -10,7 +10,43 @@ const number=(n,max,min=0)=>{check(Number.isInteger(n)&&n>=min&&n<=max);return n
 const id=()=>crypto.randomUUID()
 function profile(p){
   const {name,theme,accent,bio,contact,logo}=p
-  return {name,theme,accent,bio,contact,logo,layout:p.layout||'list',font:p.font||'auto',products:p.products.map(({id,name,description,price,image,visible,reverse})=>({id,name,description,price,image,visible,reverse:!!reverse}))}
+  return {name,theme,accent,bio,contact,logo,art:p.art,layout:p.layout||'list',font:p.font||'auto',products:p.products.map(({id,name,description,price,image,visible,reverse,frame})=>({id,name,description,price,image,visible,frame,reverse:!!reverse}))}
+}
+function option(v,values){
+  check(values.includes(v),'Escolha uma das opções disponíveis para o estilo.')
+  return v
+}
+function color(v){
+  check(typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v),'Cor inválida.')
+  return v
+}
+function artwork(form,previous,picture,remove){
+  check(form&&Array.isArray(form.layers)&&form.layers.length<=40,'Use até 40 elementos por loja.')
+  const originals=new Map((previous?.layers||[]).map(x=>[x.key,x]))
+  const keys=new Set()
+  const layers=form.layers.map(x=>{
+    check(x&&typeof x.key==='string'&&/^[a-f0-9-]{36}$/.test(x.key)&&!keys.has(x.key),'Elemento inválido.')
+    keys.add(x.key)
+    const type=option(x.type,['text','button','photo','box','oval','star','heart','flower','chip','cake','bolt','line','spark','leaf'])
+    const node={key:x.key,type,area:option(x.area,['top','bottom']),
+      x:number(x.x,1000),y:number(x.y,1000),w:number(x.w,1000,20),h:number(x.h,1000,20),
+      angle:number(x.angle,180,-180),opacity:number(x.opacity,100,5),ink:color(x.ink),
+      fill:color(x.fill),radius:number(x.radius,50),size:number(x.size,250,8),
+      font:option(x.font,['modern','serif','bold','mono','script']),
+      align:option(x.align,['left','center','right']),fit:option(x.fit,['cover','contain']),
+      text:value(x.text,300),heavy:!!x.heavy,italic:!!x.italic,locked:!!x.locked}
+    if(type==='photo'){
+      node.image=picture(originals.get(x.key)?.image||'',x.picture)
+      check(node.image,'Escolha uma foto para o elemento de imagem ou remova-o.')
+    }else if(originals.get(x.key)?.image)remove(originals.get(x.key).image)
+    return node
+  })
+  for(const [k,v] of originals)if(!keys.has(k)&&v.image)remove(v.image)
+  return {layers,top:number(form.top,160,20),bottom:number(form.bottom,160,20),
+    bg:color(form.bg),ink:color(form.ink),panel:color(form.panel),paper:color(form.paper),foot:color(form.foot),
+    pattern:option(form.pattern,['none','grid','dots','stripes','waves']),
+    gap:number(form.gap,80),radius:number(form.radius,50),title:number(form.title,150,50),
+    action:value(form.action,38),center:!!form.center,styled:!!form.styled}
 }
 function publish(p){
   if(!p.visible)return null
@@ -163,6 +199,7 @@ async function handle({ctxBatch,req,sql,body:b,user,key,now,hash,random,validEma
     if(op==='design'){
       check(['list','grid'].includes(b.layout)&&['auto','modern','serif','bold'].includes(b.font))
       p.layout=b.layout;p.font=b.font
+      if(b.art!==undefined)p.art=artwork(b.art,p.art,picture,url=>removals.push(url))
       check(Array.isArray(b.products)&&b.products.length<=60,'Limite de 60 produtos.')
       const pending=new Map(p.products.map(it=>[it.id,it]))
       const names=new Set()
@@ -173,6 +210,9 @@ async function handle({ctxBatch,req,sql,body:b,user,key,now,hash,random,validEma
         check(it,'Produto inválido ou repetido.')
         pending.delete(it.id)
         it.reverse=form.reverse===true
+        if(form.frame)it.frame={ratio:option(form.frame.ratio,['auto','square','wide','portrait']),
+          fit:option(form.frame.fit,['contain','cover']),scale:number(form.frame.scale,200,50),
+          share:number(form.frame.share,70,30),x:number(form.frame.x,100),y:number(form.frame.y,100)}
         updateItem(it,form)
         check(!names.has(ref(it.name)),'Use nomes diferentes para os produtos.')
         names.add(ref(it.name))

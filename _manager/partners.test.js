@@ -88,6 +88,22 @@ test('Catálogo, controle de acesso e acertos',async()=>{
   assert.equal(doc.rate,2000)
   assert.equal(doc.products[0].rate,null)
   await call(visual,partner,409,true)
-  await call({op:'revoke',pid:'test',revision:5})
+  const layer={key:'12345678-1234-1234-1234-123456789012',area:'top',type:'photo',picture:item.picture,
+    x:200,y:300,w:200,h:200,angle:-25,opacity:90,ink:'#112233',fill:'#ffeeee',radius:5,size:36,
+    font:'modern',align:'left',fit:'cover',text:'Foto da loja'}
+  const art={layers:[layer],top:45,bottom:30,bg:'#ffffff',ink:'#111111',panel:'#eeeeee',paper:'#ffeeff',foot:'#eeeeee',
+    pattern:'dots',gap:20,radius:5,title:100,action:'Contato',styled:true}
+  const design={...updated,op:'design',art}
+  await call({...design,art:{...art,ink:'url(abc)'}},partner,400,true)
+  await call({...design,art:{...art,layers:[{...layer,type:'html'}]}},partner,400,true)
+  await call({...design,art:{...art,layers:[layer,layer]}},partner,400,true)
+  const saved=(await call(design,partner,200,true)).partner
+  const [photo]=saved.art.layers
+  assert.equal(photo.angle,-25)
+  assert.ok(!('picture' in photo))
+  assert.equal((await fetch(new Request(base+photo.image))).status,200)
+  await call({...saved,op:'design',art:{...saved.art,layers:[]}},partner,200,true)
+  assert.equal((await fetch(new Request(base+photo.image))).status,404)
+  await call({op:'revoke',pid:'test',revision:7})
   await call({op:'read'},partner,401,true)
 })

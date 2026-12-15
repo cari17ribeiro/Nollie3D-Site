@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), {
     name:'manager-parcerias',apply:'build',
     writeBundle(){
-      for(const file of ['parcerias/index.html','parcerias/admin.js','gallery/editor.js','gallery/editor.css','gallery/store.js','gallery/store.css','gallery/design.css']){
+      for(const file of ['parcerias/index.html','parcerias/admin.js','gallery/editor.js','gallery/editor.css','gallery/store.js','gallery/store.css','gallery/design.css','gallery/art.js','gallery/composer.js']){
         mkdirSync('dist/'+file.split('/')[0],{recursive:true})
         copyFileSync(file,'dist/'+file)
       }

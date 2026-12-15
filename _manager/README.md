@@ -2,6 +2,8 @@
 
 ## Parcerias
 
+Modelos aplica um ponto de partida para a capa e para o tema. Elementos permite montar a capa e o rodapé com até 40 camadas ao todo. Selecione um elemento para mover, girar, alterar tamanho, cor e transparência ou fixar sua posição. As coordenadas são proporcionais à área. O catálogo se ajusta à tela separadamente. Proporção controla o formato e o enquadramento de cada foto. Confira a leitura do texto na prévia de celular antes de salvar.
+
 Na aba Vitrine e no portal, toque no texto, na foto ou no preço para editar. Estilo controla tema, fonte, cor e disposição. Organizar permite arrastar ou mover com as setas. Ver prévia oculta as ferramentas e os itens ocultos. O botão Celular simula a largura de 390 px em uma tela maior. Concluir fecha apenas o painel de edição. Salvar e publicar aplica as alterações de uma só vez, com até seis novas fotos por vez. Alterações locais se perdem ao recarregar.
 
 Em Parcerias → Acordos, crie um negócio e defina a parte da Nollie no lucro. O endereço é permanente. Em Vitrine, preencha o perfil e os produtos e publique a loja. Apenas a administração gera o convite privado do lojista. Use o formulário da própria vitrine. A opção Equipe dá acesso ao painel interno. Convites duram 24 horas e funcionam uma vez. Revogar ou renovar invalida as sessões anteriores.

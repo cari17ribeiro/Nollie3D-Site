@@ -1,4 +1,5 @@
 import {render,el} from './store.js'
+import {createComposer} from './composer.js'
 export const $=id=>document.getElementById(id)
 export const api='https://nollie-gestao.nollie3d.workers.dev'
 export async function call(data,portal=false){
@@ -45,12 +46,15 @@ export function mount(node,portal){
   <div id="workbench">
     <div class="toolrow">
       <div class="actions">
+        <button id="kits">Modelos</button>
+        <button id="elements">＋ Elementos</button>
         <button id="styleShop">◉ Estilo</button>
         <button id="addItem">＋ Produto</button>
         <button id="sort">↕ Organizar</button>
       </div>
       <div class="actions">
         <button id="undo" title="Desfazer última alteração">↶ Desfazer</button>
+        <button id="redo" title="Refazer" aria-label="Refazer">↷</button>
         <button id="view">Ver prévia</button>
         <button id="device" aria-pressed="false">Celular</button>
         <button id="apply">Salvar</button>
@@ -76,6 +80,7 @@ export function mount(node,portal){
 export function editor(p,canInvite,save,portal=false){
   const turn=++session
   let draft=structuredClone(p),preview=false,history=[],editing='',drag
+  const future=[]
   draft.layout||='list';draft.font||='auto'
   const cache=new Map(),canvas=$('studio').firstElementChild
   const panel=$('toolsPanel'),controls=$('controls')
@@ -92,10 +97,12 @@ export function editor(p,canInvite,save,portal=false){
   function setDirty(){
     dirty=history.length>0
     $('apply').disabled=$('undo').disabled=!dirty
+    $('redo').disabled=!future.length
     $('apply').textContent=draft.visible?'Salvar e publicar':p.visible?'Salvar e ocultar':'Salvar'
     feedback(dirty?'Alterações ainda não salvas.':'Toque no texto, na foto ou no preço para editar.')
   }
   function checkpoint(){
+    future.length=0
     if(history.length===25)history.shift()
     history.push(structuredClone(draft))
     setDirty()
@@ -122,16 +129,18 @@ export function editor(p,canInvite,save,portal=false){
   function toggle(it){checkpoint();it.visible=!it.visible;draw();if(editing==='sort')organize()}
   function flip(it){checkpoint();it.reverse=!it.reverse;draw();focusItem(it)}
   function draw(){
-    render(canvas,draft,preview?null:{open,move,toggle,flip},image)
+    render(canvas,draft,preview?null:{open,move,toggle,flip,compose},image)
     $('workbench').classList.toggle('viewing',preview)
     $('view').textContent=preview?'Voltar a editar':'Ver prévia'
     $('view').setAttribute('aria-pressed',preview)
   }
   function close(){
+    compose.deselect()
     panel.hidden=true;controls.replaceChildren();editing=''
     $('workbench').classList.remove('customizing')
   }
   function start(type,label){
+    if(type!=='layer')compose.deselect()
     editing=type
     controls.replaceChildren()
     $('panelTitle').textContent=label
@@ -199,7 +208,7 @@ export function editor(p,canInvite,save,portal=false){
     const file=el('input'),wrap=el('label','',label)
     file.type='file';file.id='edit-'+id;file.accept='image/jpeg,image/png,image/webp'
     function set(src){
-      if([draft,...draft.products].filter(o=>o.picture&&o!==obj).length>=6&&src)throw Error('Salve as seis fotos antes de adicionar outra.')
+      if([draft,...draft.products,...(draft.art?.layers||[])].filter(o=>o.picture&&o!==obj).length>=6&&src)throw Error('Salve as seis fotos antes de adicionar outra.')
       checkpoint();obj.picture=src;obj[id]=src?'data:image/webp;base64,'+src:''
       draw();clear.hidden=!src
     }
@@ -217,6 +226,7 @@ export function editor(p,canInvite,save,portal=false){
   function open(id,it){
     if(it){
       start('product','Produto')
+      controls.append(btn('Ajustar proporção e enquadramento',()=>compose.framePanel(it),'text'))
       const inputs=()=>{field(it,'name','Nome do produto',65);field(it,'description','Descrição',460,3);field(it,'price','Preço em reais',10)}
       if(id==='image')upload(it,'image','Foto do produto')
       inputs()
@@ -227,6 +237,7 @@ export function editor(p,canInvite,save,portal=false){
       if(!it.id)controls.append(btn('Descartar novo produto',()=>{checkpoint();draft.products=draft.products.filter(x=>x!==it);close();draw()},'cancel'))
     }else{
       start('style','Identidade da loja')
+      controls.append(btn('Fundo, cores e acabamento',compose.look,'text'))
       if(id==='contact'||id==='bio')field(draft,id,id==='contact'?'Link do Instagram ou WhatsApp':'Apresentação',id==='contact'?150:220,id==='contact'?0:3)
       if(id==='logo')upload(draft,'logo','Logotipo')
       choices('theme','Tema',{light:'Claro',dark:'Escuro',classic:'Clássico',race:'Esportivo'})
@@ -268,6 +279,9 @@ export function editor(p,canInvite,save,portal=false){
     draft.products.push(it);draw();open('name',it)
     if(matchMedia('(min-width:961px)').matches)focusItem(it)
   }
+  const compose=createComposer({get shop(){return draft},controls,canvas,btn,checkpoint,draw,close,start,field,upload,image,feedback})
+  $('kits').onclick=compose.kits
+  $('elements').onclick=compose.elements
   $('addItem').onclick=add
   $('sort').onclick=organize
   $('styleShop').onclick=()=>open('style')
@@ -284,7 +298,8 @@ export function editor(p,canInvite,save,portal=false){
     if(preview)feedback('Prévia do cliente. Os produtos ocultos ficam de fora.')
     else setDirty()
   }
-  $('undo').onclick=()=>{if(history.length){draft=history.pop();close();draw();setDirty()}}
+  $('undo').onclick=()=>{if(history.length){future.push(draft);draft=history.pop();close();draw();setDirty()}}
+  $('redo').onclick=()=>{if(future.length){history.push(draft);draft=future.pop();close();draw();setDirty()}}
   $('apply').onclick=async()=>{
     if(!dirty)return
     const products=[]
@@ -293,16 +308,19 @@ export function editor(p,canInvite,save,portal=false){
         preview=false;draw();open(it.invalid?'price':!it.name.trim()?'name':'image',it)
         feedback('Confira nome, preço e foto dos produtos visíveis.',true);focusItem(it);return
       }
-      const {id,name,description,price,visible,reverse,picture}=it
-      products.push({id,name,description,price,visible,reverse,picture})
+      const {id,name,description,price,visible,reverse,picture,frame}=it
+      products.push({id,name,description,price,visible,reverse,picture,frame})
     }
     const {bio,accent,theme,font,layout,visible,picture}=draft
+    const empty=draft.art?.layers.find(x=>x.type==='photo'&&!x.image)
+    if(empty){preview=false;draw();compose.select(empty);feedback('Escolha a imagem ou remova o elemento vazio.',true);return}
+    const art=draft.art&&{...draft.art,layers:draft.art.layers.map(({image,...item})=>item)}
     let contact=draft.contact.trim()
     if(/^@?[a-zA-Z0-9._]{1,30}$/.test(contact)&&!/^\d+$/.test(contact))contact='https://www.instagram.com/'+contact.replace(/^@/,'')+'/'
     if(/^\+?[0-9 ()-]{9,24}$/.test(contact))contact='https://wa.me/'+contact.replace(/\D/g,'')
     $('store').inert=true;feedback('Salvando…')
     try{
-      const res=await save({...payload,op:'design',products,bio,accent,theme,font,layout,visible,picture,contact})
+      const res=await save({...payload,op:'design',products,bio,accent,theme,font,layout,visible,picture,contact,art})
       if(res)feedback(visible?'Vitrine atualizada.':'Alterações salvas na loja oculta.')
       else feedback('Não foi possível salvar. Confira o aviso acima.',true)
     }catch(e){feedback(e.message,true)}finally{$('store').inert=false}

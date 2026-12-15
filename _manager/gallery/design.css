@@ -62,3 +62,52 @@
  #shopInfo{font-size:13px}
 }
 @media(max-height:520px){.toolrow{position:static}#toolsPanel{top:auto;max-height:54dvh}}
+#studio.editing .artLayer{cursor:grab;touch-action:none}
+#studio.editing .artLayer.fixed{cursor:pointer;touch-action:auto}
+#studio.editing .artLayer:is(:hover,:focus-visible,.chosen,.moving){outline:2px solid #3681ff;outline-offset:1px}
+#studio.editing .artLayer.moving{cursor:grabbing}
+#studio.editing .artLayer.moving{z-index:2}
+#studio.editing .artLayer.chosen i{z-index:3}
+#studio.editing .artLayer:not(.chosen) i{display:none}
+.artLayer i{display:grid;position:absolute;place-items:center;background:white;color:#1655bd;border:2px solid #3681ff;border-radius:50%;height:22px;width:22px;box-shadow:0 1px 5px #0003;touch-action:none;font:800 16px Arial}
+.artLayer .grip{right:-7px;bottom:-7px;cursor:nwse-resize}
+.artLayer .twist{left:-7px;top:-7px;cursor:crosshair}
+#controls .kitList{display:grid;gap:11px;margin:14px 0}
+.kit{border-radius:13px;overflow:hidden;border:1px solid var(--line);background:white}
+.kit .mini{position:relative;display:flex;padding:15px;align-items:center;aspect-ratio:3.2;font-size:21px;container-type:inline-size}
+.colors{display:flex;align-items:center;padding:8px 12px;gap:2px;color:var(--green);font-size:13px}
+.colors i{width:17px;height:17px;border-radius:50%;border:1px solid #0001}
+.colors span{margin-left:auto}
+.elements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.element{display:grid;place-items:center;gap:5px;font-size:12px;padding:8px 0;background:#fff;border:1px solid var(--line);border-radius:12px}
+.element:hover,.kit:hover{border-color:var(--green)}
+.mock{width:33px;height:33px;position:relative;display:grid;place-items:center;color:var(--green);font-size:23px;container-type:inline-size}
+.stack{display:grid;margin-block:8px;gap:5px}
+.stack button{text-align:left;padding:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+#controls .knob input{height:32px;padding:2px;accent-color:var(--green)}
+#controls .knob output{color:var(--green);font-variant-numeric:tabular-nums;float:right}
+#controls .choice{margin-block:8px}
+#controls .cancel{color:var(--red)}
+#workbench.viewing #redo{display:none}
+#controls .text{margin:10px 0}
+#workbench .toolrow .actions{flex-wrap:wrap}
+@media(max-width:1160px) and (min-width:961px){#toolsPanel{top:155px;max-height:calc(100dvh - 175px)}}
+@media(max-width:760px){
+ #workbench .toolrow .actions:first-child{display:flex;flex-wrap:wrap}
+ #workbench.viewing .toolrow .actions:first-child{display:none}
+ #workbench .toolrow :is(#addItem,#sort,#styleShop,#elements){font-size:0}
+ .toolrow #addItem:after,.toolrow #sort:after,.toolrow #styleShop:after,.toolrow #elements:after{font-size:12px}
+ #addItem:after{content:"Produto"}
+ #sort:after{content:"Ordem"}
+ #styleShop:after{content:"Estilo"}
+ #elements:after{content:"Elementos"}
+ #workbench .toolrow button{font-size:12px;padding:8px 3px}
+ #controls .kitList{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #controls .kit{min-width:0;width:100%}
+ .kit .mini{width:100%}
+ #toolsPanel{max-width:100vw}
+ .kit .mini{font-size:15px;aspect-ratio:2;padding:8px}
+ .colors{padding:6px;font-size:11px}
+ .colors i{width:9px;height:9px}
+ .elements{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

@@ -1,3 +1,4 @@
+import {board,applyLook,frame} from './art.js'
 export function el(tag,cls='',text=''){
   const node=document.createElement(tag)
   node.className=cls;node.textContent=text
@@ -14,6 +15,7 @@ export function render(root,p,edit,source=(url,img)=>{img.src=url}){
   studio.className=[p.theme==='race'?'':'plain',p.theme==='classic'?'light classic':p.theme,
     p.layout==='grid'?'tiles':'',edit?'editing':'','type-'+(p.font||'auto')].join(' ')
   studio.style.setProperty('--accent',p.accent)
+  applyLook(studio,p)
   const rgb=p.accent.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4)
   studio.style.setProperty('--cta',rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.179?'#111':'white')
   const items=p.products.filter(it=>edit||it.visible!==false)
@@ -32,6 +34,7 @@ export function render(root,p,edit,source=(url,img)=>{img.src=url}){
   target(bio,'Editar apresentação','bio')
   brand.append(name,bio)
   root.append(brand)
+  board(root,p,'top',edit,source)
   if(!items.length)root.append(el('div','credit',edit?'Adicione o primeiro produto para montar a vitrine.':'Novidades em breve.'))
   const catalog=el('div','catalog')
   root.append(catalog)
@@ -47,12 +50,14 @@ export function render(root,p,edit,source=(url,img)=>{img.src=url}){
       up.disabled=!index;down.disabled=index===items.length-1
       strip.append(show,up,down)
       if(p.layout!=='grid')strip.append(control('⇄ Inverter',()=>edit.flip(it),'Inverter foto e texto'))
+      strip.append(control('Proporção',()=>edit.compose.framePanel(it)))
       strip.append(control('✎ Editar',()=>edit.open('name',it)))
       box.append(strip)
     }
     const title=el('h1','',it.name||(edit?'Nome do produto':'')),desc=el('p','',it.description||(edit?'Adicionar descrição +':'')),amount=el('div','price',price(it))
     const whatsapp=p.contact.includes('wa.me/')
     const cta=el('a','action',p.contact?'Consultar '+(whatsapp?'no WhatsApp':'no Instagram')+' ↗':'Adicionar contato +')
+    if(p.art?.action&&p.contact)cta.textContent=p.art.action+' ↗'
     if(!edit&&/^https:\/\/(?:(?:www\.)?instagram\.com|wa\.me)\//.test(p.contact)){
       cta.href=p.contact+(whatsapp?'?text='+encodeURIComponent('Olá! Vi '+it.name+' na galeria da Nollie e gostaria de saber mais.'):'')
       cta.target='_blank';cta.rel='noopener noreferrer'
@@ -78,6 +83,7 @@ export function render(root,p,edit,source=(url,img)=>{img.src=url}){
       })
       panel.append(views)
     }
-    stage.append(info,panel);box.append(stage);catalog.append(box)
+    stage.append(info,panel);frame(stage,it);box.append(stage);catalog.append(box)
   }
+  board(root,p,'bottom',edit,source)
 }
