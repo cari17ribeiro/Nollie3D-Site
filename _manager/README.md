@@ -2,6 +2,8 @@
 
 ## Parcerias
 
+Na aba Vitrine e no portal, toque no texto, na foto ou no preço para editar. Estilo controla tema, fonte, cor e disposição. Organizar permite arrastar ou mover com as setas. Ver prévia oculta as ferramentas e os itens ocultos. O botão Celular simula a largura de 390 px em uma tela maior. Concluir fecha apenas o painel de edição. Salvar e publicar aplica as alterações de uma só vez, com até seis novas fotos por vez. Alterações locais se perdem ao recarregar.
+
 Em Parcerias → Acordos, crie um negócio e defina a parte da Nollie no lucro. O endereço é permanente. Em Vitrine, preencha o perfil e os produtos e publique a loja. Apenas a administração gera o convite privado do lojista. Use o formulário da própria vitrine. A opção Equipe dá acesso ao painel interno. Convites duram 24 horas e funcionam uma vez. Revogar ou renovar invalida as sessões anteriores.
 
 Registre pagamentos confirmados em Venda, com uma referência única por parceiro. Custos unitários são multiplicados pela quantidade e os custos do pedido entram uma única vez. O histórico usa a regra vigente ao salvar e registra o responsável pelo repasse. Repasses apenas controla acertos manuais. Ele não movimenta dinheiro nem altera o lucro da aba Dashboard. Exporte o CSV por parceiro para conferir o fechamento.

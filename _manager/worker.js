@@ -27,8 +27,9 @@ async function route(req,env){
   }
   if((!portal&&path!=='/api')||req.headers.get('Origin')!==(portal?new URL(req.url).origin:origin))return fail('Acesso restrito.',403)
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:privateHeaders})
-  if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json'||Number(req.headers.get('Content-Length')||Infinity)>180000)return fail('Requisição inválida.')
+  if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json'||Number(req.headers.get('Content-Length')||Infinity)>1200000)return fail('Requisição inválida.')
   const body=await req.json().catch(()=>null)
+  if(Number(req.headers.get('Content-Length'))>180000 && !(body?.action==='shops'&&body.op==='design'))return fail('Requisição inválida.')
   if(!body || typeof body.action!=='string')return fail('Requisição inválida.')
   const {action,proof,activation}=body, now=Date.now()
   if(portal)return shops({...context,body,now,key:await hash((req.headers.get('Authorization')||'').slice(7))})

@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('pt-BR',{
 const pct=n=>(n/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
 const norm=s=>s.trim().toLocaleLowerCase('pt-BR');
 const get=id=>$(id).value.trim();
-import {mount,editor,report,call} from '../gallery/editor.js'
+import {mount,editor,report,call,leave,activeShop} from '../gallery/editor.js'
 let state
 const main=document.querySelector('main')
 mount($('store'),false)
@@ -25,8 +25,8 @@ async function saveStore(b){
  if(res){selectPartner(b.pid);refreshShop(b.pid)}
  return res
 }
-$('storeSelect').onchange=()=>{notice();refreshShop(get('storeSelect'));selectPartner(get('storeSelect'))}
-$('create').onclick=()=>{tab('rules');$('newPartner').click()}
+$('storeSelect').onchange=()=>{if(!leave()){$('storeSelect').value=activeShop();return}notice();refreshShop(get('storeSelect'));selectPartner(get('storeSelect'))}
+$('create').onclick=()=>{if(tab('rules')!==false)$('newPartner').click()}
 const partner=id=>state.partners.find(x=>x.id===get(id));
 const pick=()=>partner('who');
 const product=()=>pick().products.find(x=>x.id===get('sku'));
@@ -35,7 +35,7 @@ function el(type,text='',cls=''){const t=document.createElement(type);t.textCont
 function btn(t,fn,cls='text'){const b=el('button',t,cls);b.type='button';b.onclick=fn;return b}
 function notice(text=''){$('notice').textContent=text;$('notice').hidden=!text}
 function options(id,items,selected,all){const sel=$(id);sel.replaceChildren();if(all)sel.add(new Option(all,''));for(const item of items)sel.add(new Option(item.name,item.id));if([...sel.options].some(o=>o.value===selected))sel.value=selected}
-function tab(id){notice();for(const s of ['store','calc','rules','ledger'])$(s).hidden=s!==id;
+function tab(id){if(!$('store').hidden&&!leave())return false;notice();for(const s of ['store','calc','rules','ledger'])$(s).hidden=s!==id;
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id));
  $('storeHead').hidden=id!=='store';if(id==='store')refreshShop(pick().id);
  if(id==='rules')loadRule(pick().id);if(id==='ledger')ledger();if(id==='calc')calc();window.scrollTo(0,0)}

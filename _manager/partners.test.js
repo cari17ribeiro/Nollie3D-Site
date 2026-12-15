@@ -70,6 +70,24 @@ test('Catálogo, controle de acesso e acertos',async()=>{
   assert.equal((await fetch(new Request(base+picture))).status,200)
   assert.equal((await gallery()).length,2)
   assert.doesNotMatch(JSON.stringify(await gallery()),/"(rate|email|terms|digest|invite|sales|profit)"|Privado/)
-  await call({op:'revoke',pid:'test',revision:4})
+  const shop=(await call({op:'read'},partner,200,true)).partner
+  const visual={...shop,op:'design',visible:false,layout:'grid',font:'modern',rate:9800,
+    products:[{...item,id:null,name:'Novo',rate:9900},{...shop.products[0],reverse:true}]}
+  await call({...visual,products:[]},partner,400,true)
+  await call({...visual,products:[shop.products[0],shop.products[0]]},partner,400,true)
+  await call({...visual,layout:'invalid'},partner,400,true)
+  const updated=(await call(visual,partner,200,true)).partner
+  assert.equal(updated.visible,true)
+  assert.equal(updated.products[1].image,picture)
+  const publicShop=(await gallery()).find(x=>x.id==='test')
+  assert.equal(publicShop.products[0].name,'Novo')
+  assert.equal(publicShop.products[1].reverse,true)
+  assert.equal(publicShop.font,'modern')
+  assert.equal(publicShop.layout,'grid')
+  const doc=(await call({op:'read'})).partners.find(x=>x.id==='test')
+  assert.equal(doc.rate,2000)
+  assert.equal(doc.products[0].rate,null)
+  await call(visual,partner,409,true)
+  await call({op:'revoke',pid:'test',revision:5})
   await call({op:'read'},partner,401,true)
 })

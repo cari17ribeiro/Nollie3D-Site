@@ -1,9 +1,11 @@
-import {$,mount,editor,call,report} from './editor.js'
+import {$,mount,editor,call,report,leave} from './editor.js'
 const code=new URLSearchParams(location.hash.slice(1)).get('convite')
 history.replaceState(null,'',location.pathname)
 const request=b=>call(b,true)
 async function save(b){
   const data=await request(b)
+  localStorage.setItem('my-shop',data.partner.id)
+  document.querySelector('main>.intro').hidden=true
   editor(data.partner,false,save,true)
   $('store').hidden=$('logout').hidden=false
   $('login').hidden=true
@@ -12,7 +14,8 @@ async function save(b){
 }
 mount($('store'),true)
 $('logout').onclick=async()=>{
-  try{await request({op:'logout'})}finally{localStorage.removeItem('shop-token');location.reload()}
+  if(!leave())return
+  try{await request({op:'logout'})}finally{localStorage.removeItem('shop-token');localStorage.removeItem('my-shop');location.reload()}
 }
 if(code){
   $('titleLogin').textContent='Ativar minha vitrine'

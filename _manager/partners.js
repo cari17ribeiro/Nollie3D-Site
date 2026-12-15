@@ -10,7 +10,7 @@ const number=(n,max,min=0)=>{check(Number.isInteger(n)&&n>=min&&n<=max);return n
 const id=()=>crypto.randomUUID()
 function profile(p){
   const {name,theme,accent,bio,contact,logo}=p
-  return {name,theme,accent,bio,contact,logo,products:p.products.map(({id,name,description,price,image,visible})=>({id,name,description,price,image,visible}))}
+  return {name,theme,accent,bio,contact,logo,layout:p.layout||'list',font:p.font||'auto',products:p.products.map(({id,name,description,price,image,visible,reverse})=>({id,name,description,price,image,visible,reverse:!!reverse}))}
 }
 function publish(p){
   if(!p.visible)return null
@@ -81,7 +81,7 @@ async function handle({ctxBatch,req,sql,body:b,user,key,now,hash,random,validEma
     if(!auth)return reject('Entre novamente.',401)
     pid=auth.shop
     if(op==='logout'){await sql('DELETE FROM shop_sessions WHERE hash=?',key).run();return result({ok:true})}
-    if(!['read','profile','item','photo'].includes(op))return reject('Acesso restrito.',403)
+    if(!['read','profile','item','photo','design'].includes(op))return reject('Acesso restrito.',403)
   }
   const shop=async id=>sql('SELECT id,revision,doc,email,until,digest IS NOT NULL AS active FROM shops WHERE id=?',id).first()
   const parse=r=>({...JSON.parse(r.doc),id:r.id,revision:r.revision})
@@ -130,26 +130,56 @@ async function handle({ctxBatch,req,sql,body:b,user,key,now,hash,random,validEma
     if(!updated.meta.changes)return stale()
     return read()
   }
-  let upload,old
-  function picture(current){
-    if(b.picture===undefined)return current
-    old=current
-    if(!b.picture)return ''
-    const data=value(b.picture,160000,true)
+  const uploads=[],removals=[]
+  function picture(current,input){
+    if(input===undefined)return current
+    if(current?.startsWith('/foto/'))removals.push(current)
+    if(input==='')return ''
+    const data=value(input,160000,true)
     check(/^UklGR[A-Za-z0-9+/]+=*$/.test(data)&&atob(data.slice(0,20)).slice(8,12)==='WEBP','Imagem inválida.')
-    upload={id:id(),data}
+    const upload={id:id(),data}
+    uploads.push(upload)
+    check(uploads.length<=6,'Salve até seis fotos por vez.')
     return '/foto/'+upload.id
+  }
+  function updateItem(it,form){
+    it.name=value(form.name,65,true)
+    it.description=value(form.description,460);it.visible=form.visible===true
+    it.price=form.price===null?null:number(form.price,999999999,1)
+    it.image=picture(it.image,form.picture)
+    check(!it.visible||it.image,'Adicione uma foto a “'+it.name+'” antes de publicar.')
+    return it
   }
   if(op==='agreement'){
     p.name=value(b.name,42,true);p.rate=number(b.rate,10000);p.terms=value(b.terms,320)
-  }else if(op==='profile'){
+  }else if(op==='profile'||op==='design'){
     p.bio=value(b.bio,220);p.accent=value(b.accent,7,true)
     check(/^#[a-f0-9]{6}$/i.test(p.accent)&&['race','light','dark','classic'].includes(b.theme))
     p.theme=b.theme
     p.contact=value(b.contact,150)
     check(!p.contact||/^https:\/\/(?:(?:www\.)?instagram\.com\/[a-zA-Z0-9._]{1,30}|wa\.me\/[0-9]{9,15})\/?$/.test(p.contact),'Use https://wa.me/55DDDNUMERO ou o link do perfil no Instagram.')
     if(!portal)p.visible=b.visible===true
-    p.logo=picture(p.logo)
+    p.logo=picture(p.logo,b.picture)
+    if(op==='design'){
+      check(['list','grid'].includes(b.layout)&&['auto','modern','serif','bold'].includes(b.font))
+      p.layout=b.layout;p.font=b.font
+      check(Array.isArray(b.products)&&b.products.length<=60,'Limite de 60 produtos.')
+      const pending=new Map(p.products.map(it=>[it.id,it]))
+      const names=new Set()
+      p.products=b.products.map(form=>{
+        check(form&&typeof form==='object')
+        // Existing product IDs and their private agreements are server-owned.
+        const it=form.id===null?{id:id(),rate:null,image:''}:pending.get(form.id)
+        check(it,'Produto inválido ou repetido.')
+        pending.delete(it.id)
+        it.reverse=form.reverse===true
+        updateItem(it,form)
+        check(!names.has(ref(it.name)),'Use nomes diferentes para os produtos.')
+        names.add(ref(it.name))
+        return it
+      })
+      check(!pending.size,'Use a opção de ocultar para retirar o produto da vitrine.')
+    }
   }else if(op==='item'||op==='rule'){
     let it=p.products.find(i=>i.id===b.sku)
     if(!it){
@@ -161,20 +191,15 @@ async function handle({ctxBatch,req,sql,body:b,user,key,now,hash,random,validEma
     check(!p.products.some(i=>i!==it&&ref(i.name)===ref(name)),'Esse produto já existe.')
     it.name=name
     if(op==='rule')it.rate=b.rate===null?null:number(b.rate,10000)
-    else{
-      it.description=value(b.description,460);it.visible=b.visible===true
-      it.price=b.price===null?null:number(b.price,999999999,1)
-      it.image=picture(it.image)
-      check(!it.visible||it.image,'Adicione a foto antes de publicar.')
-    }
+    else updateItem(it,b)
   }else fail('Operação não permitida.')
   check(!p.visible||p.contact,'Adicione o contato para publicar a loja.')
   const publicDoc=publish(p)
   delete p.id;delete p.revision
   const updated=sql('UPDATE shops SET revision=revision+1,doc=?,public=? WHERE id=? AND revision=?',JSON.stringify(p),publicDoc,pid,row.revision)
   const statements=[updated]
-  if(upload)statements.push(sql('INSERT INTO shop_pictures(id,shop,picture) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM shops WHERE id=? AND instr(doc,?)>0)',upload.id,pid,upload.data,pid,'/foto/'+upload.id))
-  if(old?.startsWith('/foto/'))statements.push(sql('DELETE FROM shop_pictures WHERE id=? AND shop=? AND EXISTS(SELECT 1 FROM shops WHERE id=? AND instr(doc,?)=0)',old.slice(6),pid,pid,old))
+  for(const upload of uploads)statements.push(sql('INSERT INTO shop_pictures(id,shop,picture) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM shops WHERE id=? AND instr(doc,?)>0)',upload.id,pid,upload.data,pid,'/foto/'+upload.id))
+  for(const old of removals)statements.push(sql('DELETE FROM shop_pictures WHERE id=? AND shop=? AND EXISTS(SELECT 1 FROM shops WHERE id=? AND instr(doc,?)=0)',old.slice(6),pid,pid,old))
   if(!(await ctxBatch(statements))[0].meta.changes)return stale()
   return read()
 }

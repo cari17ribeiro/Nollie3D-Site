@@ -1,0 +1,64 @@
+#store{display:block;min-width:0}
+#workbench{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;position:relative}
+#workbench.customizing{grid-template-columns:minmax(0,1fr) 308px}
+#preview{grid-area:2/1;min-width:0;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px #3926071a,0 10px 25px #39260710}
+.toolrow,#shopInfo{grid-column:1/-1;display:flex;align-items:center;gap:8px 12px;justify-content:space-between;flex-wrap:wrap}
+.toolrow{position:sticky;top:0;background:#fffaf0;z-index:6;padding:12px 15px;border-radius:18px;border:1px solid var(--line);box-shadow:0 4px 12px #5931110c}
+.toolrow .actions{gap:6px}
+.toolrow button,#closeTools,.choice button,.sortRow button{font-size:14px;font-weight:700;padding:9px 13px;border:1px solid var(--line);border-radius:24px;background:white;color:var(--green)}
+.toolrow #apply,#closeTools,.choice button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+.toolrow #view{background:#f6e8cf;border-color:#ebd6b1;color:#48311d}
+.toolrow button:disabled{opacity:.5}
+#feedback{flex-basis:100%;font-size:13px;color:#765939}
+#feedback.problem{color:#a33521;font-weight:700}
+#shopInfo{color:#6c5b47;font-size:14px}
+#store a.action,#studio a.action{color:var(--cta)}
+#workbench.viewing .toolrow .actions:first-child,#workbench.viewing #undo{display:none}
+#workbench:not(.viewing) #device{display:none}
+#preview.phone{width:min(390px,100%);margin:auto;box-shadow:0 0 0 5px #362b22,0 12px 25px #3926071c}
+#workbench #device[aria-pressed=true]{background:#f6e8cf}
+@media(max-width:610px){#device{display:none}}
+#toolsPanel{position:sticky;top:105px;max-height:calc(100dvh - 130px);overflow:auto;border:1px solid var(--line);background:#fffaf0;padding:0 16px 18px;border-radius:17px;grid-area:2/2;z-index:4}
+#toolsPanel>.row{padding:14px 0;background:#fffaf0;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}
+#panelTitle{font-size:18px}
+#closeTools{flex:none;font-size:13px}
+#controls .legend{display:block;margin:13px 0 6px;font-size:14px}
+.choice,.palette{display:flex;flex-wrap:wrap;gap:6px}
+.choice button{font-size:13px;flex:auto;padding:8px 10px}
+#edit-accent{height:40px;padding:2px 5px}
+.palette button{width:27px;height:27px;border-radius:50%;box-shadow:0 0 0 1px #36200d26}
+.sortRow{display:flex;gap:5px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.sortRow.over{border-top:3px solid var(--green)}
+.sortRow .jump{text-align:left;flex:1;overflow-wrap:anywhere;background:none;border:none;padding-left:0;cursor:grab}
+#controls .note,#controls .outline{margin-top:16px}
+#studio .strip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:18px 0 5px}
+#studio .strip button,#studio .replace{border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:24px;color:var(--ink);padding:8px 12px;font:600 13px 'Segoe UI',sans-serif;background:var(--panel)}
+#studio .strip button:first-child{margin-right:auto}
+#studio .strip button:disabled{opacity:.42}
+#studio .editing,#studio.editing .stage{padding-block:20px 32px}
+#studio .change{cursor:pointer;outline:1px dashed color-mix(in srgb,var(--ink) 33%,transparent);outline-offset:4px;border-radius:6px}
+#studio .change:hover,#studio .change:focus-visible{outline:2px solid var(--accent)}
+#studio .replace{position:absolute;right:12px;top:12px;z-index:2}
+#studio .change:empty{min-height:28px}
+#studio .change.action{text-decoration:none}
+#studio .strip button:not(:disabled):hover{border-color:var(--accent)}
+#studio .strip button:focus-visible,#studio .views button:focus-visible{outline:2px solid var(--accent)}
+#store .switch{font-size:14px}
+#store input[aria-invalid=true]{border-color:#a33521}
+#invite{max-width:640px}
+@media(max-width:960px){
+ #workbench.customizing{grid-template-columns:minmax(0,1fr);padding-bottom:42dvh}
+ #toolsPanel{position:fixed;inset:auto 0 0;max-height:42dvh;box-shadow:0 -8px 30px #23190633;border-radius:18px 18px 0 0;z-index:8;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+ #studio .strip button{padding:8px 10px}
+ #studio .entry{scroll-margin-bottom:42dvh}
+}
+@media(max-width:760px){
+ .toolrow{padding:9px 10px;gap:6px}
+ .toolrow .actions{flex:1 1 100%;flex-wrap:nowrap;gap:4px}
+ .toolrow button{flex:auto;font-size:13px;padding:9px 4px}
+ #feedback{font-size:12px}
+ #studio .strip button{padding:8px;font-size:12px}
+ #workbench{gap:8px}
+ #shopInfo{font-size:13px}
+}
+@media(max-height:520px){.toolrow{position:static}#toolsPanel{top:auto;max-height:54dvh}}
