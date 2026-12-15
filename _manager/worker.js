@@ -1,4 +1,5 @@
 import {catalog,edit} from './business.js'
+import {shops,storefront} from './partners.js'
 
 const origin='https://nollie3d.com'
 const privateHeaders={'Access-Control-Allow-Origin':origin,'Cache-Control':'no-store','Vary':'Origin',
@@ -15,17 +16,22 @@ const validEmail=s=>s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 async function route(req,env){
   const path=new URL(req.url).pathname
   const sql=(query,...values)=>env.DB.prepare(query).bind(...values)
+  const context={req,sql,ctxBatch:list=>env.DB.batch(list),hash,random,validEmail,result,fail}
+  if(req.method==='GET'&&/^\/parceiros\/[a-z0-9-]+\/?$/.test(path))return env.ASSETS.fetch(new URL('/parceiros/',req.url))
+  if(req.method==='GET'&&(path==='/catalogo'||path.startsWith('/foto/')))return storefront(req,sql,path)
+  const portal=path==='/portal-api'
   if(req.method==='GET' && path==='/cores'){
     const row=await env.DB.prepare('SELECT colors FROM dashboard WHERE id=1').first()
     if(!row)return fail('Catálogo indisponível.',503)
     return new Response(row.colors,{headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'public, max-age=10'}})
   }
-  if(path!=='/api'||req.headers.get('Origin')!==origin)return fail('Acesso restrito.',403)
+  if((!portal&&path!=='/api')||req.headers.get('Origin')!==(portal?new URL(req.url).origin:origin))return fail('Acesso restrito.',403)
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:privateHeaders})
-  if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json'||Number(req.headers.get('Content-Length')||Infinity)>65536)return fail('Requisição inválida.')
+  if(req.method!=='POST'||req.headers.get('Content-Type')!=='application/json'||Number(req.headers.get('Content-Length')||Infinity)>180000)return fail('Requisição inválida.')
   const body=await req.json().catch(()=>null)
   if(!body || typeof body.action!=='string')return fail('Requisição inválida.')
   const {action,proof,activation}=body, now=Date.now()
+  if(portal)return shops({...context,body,now,key:await hash((req.headers.get('Authorization')||'').slice(7))})
   const account=String(body.account||'').trim().toLowerCase()
   if(action==='login'||action==='activate'){
     if(!validEmail(account)||!/^[-A-Za-z0-9+/]{43}=$/.test(proof))return fail('Confira seu e-mail e sua senha.')
@@ -47,6 +53,7 @@ async function route(req,env){
   const key=await hash(token.slice(7))
   const user=await sql('SELECT a.account,a.admin FROM sessions s JOIN accounts a ON a.account=s.account AND a.generation=s.generation WHERE s.hash=? AND s.expires>?',key,now).first()
   if(!user)return denied()
+  if(action==='shops')return shops({...context,body,now,user,key})
   if(action==='logout'){
     await sql('DELETE FROM sessions WHERE hash=?',key).run()
     return result({ok:true})

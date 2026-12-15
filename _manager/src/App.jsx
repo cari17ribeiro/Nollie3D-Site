@@ -480,6 +480,7 @@ function Manager() {
                         { id: 'stock', icon: 'Database', label: 'Estoque' },
                         { id: 'calculator', icon: 'Calculator', label: 'Calculadora de preço' },
                         { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
+                        { id: 'partners', icon: 'Handshake', label: 'Parcerias' },
                         ...(state.admin?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
                     ].map(item => (
                         <button
@@ -516,7 +517,8 @@ function Manager() {
                     <button aria-label="Novo pedido" onClick={() => setView('new-order')} className="text-white bg-emerald-500 p-2 rounded-lg shadow-lg shadow-emerald-500/20"><Icon name="Plus" /></button>
                 </header>
 
-                <div className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
+                {view==='partners'&&<iframe title="Parcerias e repasses" className="flex-1 w-full border-0" src="/manager/parcerias/"/>}
+                <div hidden={view==='partners'} className="flex-1 overflow-x-hidden overflow-y-auto relative p-4 lg:p-8">
                     {state.admin&&view==='team'&&<Team members={state.members} reload={()=>save("read")} busy={isLoading}/>}
                     {view === 'calculator' && <PriceCalculator filaments={filaments} />}
                     {offline&&<div role="status" className="mb-4 text-orange-200">Sem conexão com o painel. Tentando reconectar…</div>}

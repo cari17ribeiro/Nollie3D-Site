@@ -1,6 +1,7 @@
 {
 	"name": "nollie-gestao",
 	"main": "worker.js",
+	"assets": { "directory": "./gallery", "binding": "ASSETS" },
 	"compatibility_date": "2026-09-01",
 	"workers_dev": true,
 	"preview_urls": false,

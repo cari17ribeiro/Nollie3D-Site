@@ -763,9 +763,9 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
   nav.main-nav a{padding:8px 10px;font-size:.86rem}
   nav.main-nav ul{gap:2px}
 }
-@media(min-width:1201px) and (max-width:1450px){
+@media(min-width:1201px) and (max-width:1580px){
   #siteHeader,#siteHeader.scrolled{padding-left:24px;padding-right:24px;gap:14px}
-  nav.main-nav a{padding-left:8px;padding-right:8px;font-size:.82rem}
+  nav.main-nav a{padding-left:5px;padding-right:5px;font-size:.80rem}
   nav.main-nav .nav-divider{margin:0 2px}
 }
 @media(max-width:1200px){
@@ -806,6 +806,7 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
     <ul>
       <li><a href="#inicio" class="nav-link active" data-target="inicio">Início</a></li>
       <li><a href="#modelos" class="nav-link" data-target="modelos">Modelos</a></li>
+      <li><a href="/parceiros/" class="nav-link">Parceiros</a></li>
       <li><a href="#ideia" class="nav-link" data-target="ideia">Sua Ideia</a></li>
       <li class="nav-divider" aria-hidden="true"></li>
           <li><a href="personalizar.html?v=chaveiros6#chaveiros-em-relevo" class="nav-link generator-link"><i class="fa-solid fa-layer-group generator-link-icon" aria-hidden="true"></i>Chaveiros em relevo<span class="generator-tag">gerador</span></a></li>
@@ -836,7 +837,7 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 <div class="search-panel" id="searchPanel">
   <div class="search-panel-inner">
     <i class="fa-solid fa-magnifying-glass"></i>
-    <input type="text" id="searchInputTop" placeholder="Buscar modelo... ex: vaso, chaveiro, gancho">
+    <input type="text" id="searchInputTop" placeholder="Buscar modelo, produto ou parceiro">
     <i class="fa-solid fa-xmark close-search" id="closeSearch"></i>
   </div>
 </div>
@@ -943,7 +944,7 @@ nav.main-nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
     <div class="toolbar reveal">
       <div class="search-bar" id="searchBarInline">
         <i class="fa-solid fa-magnifying-glass"></i>
-        <input type="text" id="searchInput" placeholder="Buscar modelo... ex: vaso, chaveiro, gancho">
+        <input type="text" id="searchInput" placeholder="Buscar modelo, produto ou parceiro">
         <i class="fa-solid fa-xmark clear-x" id="clearSearch"></i>
       </div>
       <div class="category-filter" id="categoryFilter">
@@ -1326,7 +1327,46 @@ function cardMedia(p){
   return '<div class="img-wrap"><img src="'+p.img+'" alt="'+p.n+'" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.innerHTML=\'<div class=&quot;name3d-tile&quot;><i class=&quot;fa-solid fa-cube&quot;></i><span>'+p.n.replace(/'/g,"")+'</span></div>\'"></div>';
 }
 
+var partnerUrl='https://nollie-gestao.nollie3d.workers.dev';
+var partnerProducts=[], partnerLoading=false;
+var partnerGrid=document.createElement('div');
+partnerGrid.className=grid.className;
+partnerGrid.style.marginBottom='24px';
+grid.before(partnerGrid);
+function partnerMatches(){
+  var normalize=function(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()};
+  partnerGrid.replaceChildren();
+  partnerGrid.hidden=true;
+  partnerGrid.style.display='none';
+  var q=normalize(searchInput.value.trim());
+  if(!q||showOnlyFavs||currentCat!=='todos')return false;
+  if(!partnerLoading){
+    partnerLoading=true;
+    fetch(partnerUrl+'/catalogo').then(function(r){if(!r.ok)throw Error();return r.json()})
+      .then(function(rows){partnerProducts=rows;renderProducts()})
+      .catch(function(){partnerLoading=false});
+  }
+  partnerProducts.forEach(function(p){
+    p.products.forEach(function(i){
+      if(!normalize([p.name,p.bio,i.name,i.description].join(' ')).includes(q))return;
+      var link=document.createElement('a'),img=document.createElement('img'),info=document.createElement('div');
+      link.className='card';link.href=partnerUrl+'/parceiros/'+p.id+'#'+i.id;
+      link.style.textDecoration='none';link.style.color='inherit';
+      img.src=partnerUrl+i.image;img.alt='';img.style.cssText='height:180px;width:100%;object-fit:contain;background:#efe3c8';
+      info.className='card-body';info.style.overflowWrap='anywhere';
+      var title=document.createElement('h3');title.textContent=i.name;
+      var price=document.createElement('strong');price.textContent=i.price?(i.price/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Sob consulta';
+      info.append('Parceiro · '+p.name,title,price,'Ver na vitrine ↗');
+      link.append(img,info);partnerGrid.append(link);
+    });
+  });
+  if(!partnerGrid.childElementCount)return false;
+  partnerGrid.hidden=false;partnerGrid.style.display='grid';
+  return true;
+}
+
 function renderProducts(){
+  var foundPartners=partnerMatches();
   var list = getFiltered();
   var slice = list.slice(0, visibleCount);
 
@@ -1351,7 +1391,7 @@ function renderProducts(){
     );
   }).join('');
 
-  emptyState.style.display = list.length === 0 ? 'block' : 'none';
+  emptyState.style.display = !foundPartners && list.length === 0 ? 'block' : 'none';
   grid.style.display = list.length === 0 ? 'none' : 'grid';
   loadMoreWrap.style.display = (visibleCount < list.length) ? 'block' : 'none';
 

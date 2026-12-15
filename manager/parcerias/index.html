@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nollie 3D • Parcerias e repasses</title>
+<link rel="stylesheet" href="../gallery/editor.css"></head>
+<body>
+<header><div class="wrap row"><div class="pair"><div class="brand"><img src="/favicon-180x180.png" alt=""><span>NOLLIE<b>3D</b></span></div><span class="pill">Manager</span></div><a href="/parceiros/" target="_blank" rel="noopener">Ver galeria ↗</a></div></header>
+<main class="wrap" inert>
+<div class="intro row"><div><h1>Parcerias e repasses</h1><p>Reembolse os custos de cada parte e divida o lucro da venda.</p></div>
+<nav class="tabs" aria-label="Seções"><button data-tab="store">Vitrine</button><button data-tab="calc">Venda</button><button data-tab="rules">Acordos</button><button data-tab="ledger">Repasses</button></nav></div>
+<p id="notice" role="status" class="notice">Carregando parcerias…</p>
+<div class="row head" id="storeHead" hidden><label>Parceiro<select id="storeSelect"></select></label><button id="create" class="outline">+ Novo parceiro</button></div><section class="columns" id="store" hidden></section>
+<section class="columns" id="calc" hidden>
+<form class="card" id="sale">
+<div class="row topline"><h2>Dados da venda</h2><button class="text" type="button" id="reset">Limpar valores</button></div>
+<div class="inputs">
+<label>Parceiro<select id="who"></select></label><label>Produto<select id="sku"></select></label>
+</div>
+<div class="rule"><img id="part" src="https://nollie-gestao.nollie3d.workers.dev/funil0.webp" alt="Funil de óleo para kart"><div><strong id="ruleName"></strong><small id="splitNote"></small></div><button class="text" type="button" id="edit">Editar</button></div>
+<div class="inputs">
+<label>Quantidade<input type="number" inputmode="numeric" id="qty" min="1" max="9999" step="1" required></label>
+<label>Preço unitário (R$)<input type="text" id="price" inputmode="decimal" required></label>
+<label>Custo Nollie por unidade (R$)<input type="text" id="ours" inputmode="decimal" required></label>
+<label>Custo do parceiro por unidade (R$)<input type="text" id="theirs" inputmode="decimal" required></label>
+</div>
+<hr><div class="row topline"><h3>Custos do pedido</h3><span class="badge">Uma vez por venda</span></div>
+<div class="inputs"><label>Pagos pela Nollie (R$)<input id="ourExtra" inputmode="decimal" required></label><label>Pagos pelo parceiro (R$)<input id="theirExtra" inputmode="decimal" required></label>
+<label class="full">Quem recebeu o pagamento do cliente?<select id="holder"><option value="n">Nollie 3D</option><option value="p">Parceiro</option></select></label></div>
+<details><summary>Quais valores devo incluir?</summary><p>Use o preço final após descontos. No custo unitário, inclua material, mão de obra de produção, energia e desgaste de quem fabricou. Nos custos do pedido, inclua embalagem, taxas e frete efetivamente pagos por cada parte, sem repetir valores. Se o cliente pagou o frete diretamente à transportadora, deixe esse frete fora da conta. Se uma taxa já foi descontada do valor informado, não a lance novamente.</p></details>
+</form>
+<aside aria-live="polite">
+<div class="numbers"><div class="cap">Lucro para dividir</div><div class="big" id="profit"></div><p id="formula"></p><div class="bar"><i id="portion"></i></div>
+<div class="shares"><div><span id="left"></span><b id="oursProfit"></b></div><div><span id="right"></span><b id="theirProfit"></b></div></div></div>
+<div class="card detail"><div class="row topline"><h2>Acerto da venda</h2><span class="badge" id="type"></span></div>
+<table><thead><tr><th>Quem recebe</th><th>Custos</th><th>Lucro</th><th>Total</th></tr></thead><tbody id="breakdown"></tbody></table>
+<div id="transfer" class="settle"></div>
+<label>Referência do pedido<input id="ref" form="sale" placeholder="Ex. KDB-001" maxlength="42" required></label>
+<label style="margin:14px 0"><input type="checkbox" id="received" form="sale" required>Confirmo que o cliente já pagou</label>
+<button class="solid cta" id="register" form="sale">Registrar venda</button><p class="note caption">O registro guarda os valores e a regra desta venda. Nenhum dinheiro é movimentado.</p>
+</div></aside></section>
+<section id="rules" hidden class="columns">
+<form class="card" id="agreement"><div class="row topline"><h2>Acordo do parceiro</h2><button type="button" class="text" id="newPartner">+ Novo parceiro</button></div>
+<label>Selecionar parceiro<select id="manage"></select></label><div class="inputs" style="margin-top:14px">
+<label class="full">Nome do negócio<input id="partnerName" maxlength="42" required></label>
+<label class="full" id="slugBox">Endereço permanente da loja<input id="slug" maxlength="48" placeholder="minha-loja" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+<label class="full">Como funciona a parceria?<select id="model"><option value="20">Vitrine • parceiro fornece o produto</option><option value="50">Colaboração • Nollie fabrica</option><option value="custom">Percentual combinado</option></select></label>
+<label>Lucro da Nollie (%)<input id="rate" type="number" min="0" max="100" step="0.01" required></label>
+<label>Lucro do parceiro (%)<input id="other" readonly></label>
+<label class="full">Responsabilidades e custos combinados<textarea id="terms" maxlength="320" rows="3" placeholder="Quem produz, atende, entrega e paga as taxas"></textarea></label>
+</div>
+<div class="callout info">A porcentagem se aplica ao lucro após os custos. Um acordo específico do produto tem prioridade sobre o percentual do parceiro. Alterações só valem para as próximas vendas.</div>
+<div class="actions" style="margin-top:16px"><button class="solid">Salvar acordo</button><button type="button" class="text" id="simulate">Calcular venda</button></div>
+</form>
+<div class="card"><h2>Regras por produto</h2><p class="info caption" id="productNote"></p>
+<div id="productRows"></div><hr>
+<form id="exception"><div class="row topline"><h3 id="prodTitle">Adicionar produto</h3><button class="text" type="button" id="newProduct">+ Novo</button></div>
+<label>Nome do produto<input required id="prodName" maxlength="65"></label>
+<label style="margin:13px 0">Regra de divisão<select id="override"><option value="default">Usar acordo do parceiro</option><option value="special">Definir exceção para este produto</option></select></label>
+<label id="customRow" hidden>Participação da Nollie no lucro (%)<input type="number" min="0" max="100" step="0.01" required id="specialRate"></label>
+<button class="outline" style="margin-top:13px">Salvar produto</button>
+</form></div></section>
+<section id="ledger" class="card" hidden>
+<div class="row head"><h2>Acertos registrados</h2><div class="actions"><select id="filter" class="filter" aria-label="Filtrar por parceiro"></select><button id="export" class="outline">Baixar CSV</button></div></div>
+<div class="summary"><div><small>Lucro da Nollie</small><b id="totalN"></b></div><div><small>A receber pela Nollie</small><b id="toN"></b></div><div><small>A repassar pela Nollie</small><b id="toP"></b></div></div>
+<div class="note">O lucro soma as vendas confirmadas, incluindo as já acertadas. Os saldos consideram apenas os repasses em aberto. Para desfazer uma venda já acertada, primeiro reverta o acerto depois de conferir a devolução.</div><div id="rows"></div>
+</section>
+<footer class="foot"><span id="storage">Os repasses são registrados separadamente dos pedidos e despesas do painel.</span><a href="/parceiros/" target="_blank" rel="noopener">Abrir a vitrine pública ↗</a></footer>
+</main>
+<script type="module" src="./admin.js"></script>
+</body></html>
