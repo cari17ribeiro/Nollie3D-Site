@@ -1298,7 +1298,7 @@ body.has-keychain-art #canvas-container {
                 >
                 <span class="nav-divider" aria-hidden="true"></span>
                 <a class="generator-tab" href="#chaveiros-em-relevo" data-mode="relevo">Chaveiros em relevo</a>
-                <a class="generator-tab" href="#chaveiros-chapados" data-mode="chapado">Chaveiros chapados</a>
+                <a class="generator-tab" href="#chaveiros-lisos" data-mode="chapado">Chaveiros lisos</a>
                 <a class="generator-tab" href="#porta-batons" data-mode="lipbalm">Porta-batons</a>
                 <a class="generator-tab" href="#quebra-cabecas" data-mode="puzzle">Quebra-cabeças</a>
                 <a href="bolinha-de-natal.html" class="generator-tab">Bola de Natal</a>
@@ -1360,7 +1360,7 @@ body.has-keychain-art #canvas-container {
 
             <nav id="keychainLinks" aria-label="Geradores de chaveiros">
                 <a href="#chaveiros-em-relevo" data-mode="relevo">Em relevo</a>
-                <a href="#chaveiros-chapados" data-mode="chapado">Chapado · até 4 cores</a>
+                <a href="#chaveiros-lisos" data-mode="chapado">Liso · até 4 cores</a>
             </nav>
 
             <div class="option-group">
@@ -3038,7 +3038,7 @@ body.has-keychain-art #canvas-container {
                     <span
                         class="toggle-title"
                         style="color: var(--accent-teal-dark);"
-                        >Chaveiro NFC <small>(Espaço Tag 25mm)</small></span
+                        >Chaveiro NFC <small>(etiqueta de 25 mm)</small></span
                     >
                     <span class="toggle-switch">
                         <input type="checkbox" id="nfcToggle" />
@@ -3048,9 +3048,7 @@ body.has-keychain-art #canvas-container {
                 <div class="mini-guide teal">
                     <span class="mini-guide-icon">📡</span
                     ><span
-                        >Reserva um espaço redondo e escondido dentro do
-                        chaveiro pra colar uma etiqueta NFC — aquela que abre um
-                        link, Wi-Fi ou contato ao encostar o celular.</span
+                        >Na encomenda, a etiqueta vem pronta para gravar. Salve o link da sua loja, do Instagram ou do WhatsApp e compartilhe por aproximação com um celular com NFC.</span
                     >
                 </div>
 
@@ -3934,7 +3932,8 @@ body.has-keychain-art #canvas-container {
             // Os atalhos públicos e os botões do painel abrem o mesmo gerador.
             const generatorRoutes = new Map([
                 ['#chaveiros-em-relevo', 'relevo'],
-                ['#chaveiros-chapados', 'chapado'],
+                ['#chaveiros-lisos', 'chapado'],
+                ['#chaveiros-chapados', 'chapado'], // Links antigos e etiquetas NFC já gravadas.
                 ['#porta-batons', 'lipbalm'],
                 ['#quebra-cabecas', 'puzzle']
             ]);
@@ -4021,7 +4020,7 @@ body.has-keychain-art #canvas-container {
                         if (revision !== renderRevision) return;
                         console.error(error);
                         showModelError(flatActive() && !solidKernel
-                            ? 'Não foi possível carregar o gerador chapado. Confira a conexão e escolha a imagem de novo.'
+                            ? 'Não foi possível carregar o gerador de chaveiros lisos. Confira a conexão e escolha a imagem de novo.'
                             : 'Não foi possível gerar o modelo. Tente uma imagem JPG ou PNG com menos detalhes.');
                     } finally {
                         if (revision === renderRevision) {
@@ -4920,7 +4919,7 @@ body.has-keychain-art #canvas-container {
                 });
                 const title = {
                     relevo: 'Chaveiro em relevo',
-                    chapado: 'Chaveiro chapado',
+                    chapado: 'Chaveiro liso',
                     lipbalm: 'Personalize seu porta-batom',
                     puzzle: 'Personalize seu quebra-cabeça'
                 }[productMode];
@@ -4961,7 +4960,7 @@ body.has-keychain-art #canvas-container {
                     : isPuzzle
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo em cima das peças do quebra-cabeça.'
                     : flatActive()
-                    ? 'Frente lisa com até 4 cores, todas na primeira camada.'
+                    ? 'Combine até 4 cores sem relevo. Se quiser, adicione NFC para compartilhar um link.'
                     : 'Escolha as cores da base e do desenho e ajuste a altura do relevo.';
                 syncFlatControls();
             }
@@ -5103,7 +5102,7 @@ body.has-keychain-art #canvas-container {
                     script.onload = () => resolve();
                     script.onerror = () => {
                         script.remove();
-                        reject(new Error('Não foi possível carregar o gerador chapado.'));
+                        reject(new Error('Não foi possível carregar o gerador de chaveiros lisos.'));
                     };
                     document.head.appendChild(script);
                 });
@@ -10212,7 +10211,7 @@ body.has-keychain-art #canvas-container {
                         'Olá, Nollie 3D! Quero encomendar este projeto gerado no site.',
                         '',
                         'DETALHES DO PEDIDO',
-                        `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : flatActive() ? 'Chaveiro chapado personalizado' : 'Chaveiro em relevo personalizado'}`,
+                        `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : flatActive() ? 'Chaveiro liso personalizado' : 'Chaveiro em relevo personalizado'}`,
                         `Imagem/arquivo: ${fileName && fileName !== 'Nenhum arquivo selecionado' ? fileName : 'a enviar'}`,
                         `Quantidade: ${qty}`,
                         isPuzzle

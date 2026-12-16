@@ -501,7 +501,7 @@ function Manager() {
                             R$ {profit.toFixed(2)}
                         </span>
                     </div>
-                    <a href="https://nollie3d.com/personalizar.html#chaveiros-chapados" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
+                    <a href="https://nollie3d.com/personalizar.html?v=chaveiros7#chaveiros-lisos" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
                     <div className="text-xs text-slate-400 truncate mt-4">{state.account}</div><button className="block mt-2 text-red-300" onClick={logout}>Sair da conta</button>
                 </div>
             </aside>
