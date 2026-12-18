@@ -4015,7 +4015,9 @@ body.has-keychain-art #canvas-container {
                 setTimeout(async () => {
                     try {
                         if (revision !== renderRevision) return;
-                        if (flatActive() && !solidKernel) await loadSolidKernel();
+                        if (!solidKernel && (flatActive() || (isKeychain() && document.getElementById('ringToggle').checked))) {
+                            await loadSolidKernel();
+                        }
                         if (revision !== renderRevision) return;
                         modelPending = false;
                         await fn();
@@ -4028,8 +4030,9 @@ body.has-keychain-art #canvas-container {
                     } catch (error) {
                         if (revision !== renderRevision) return;
                         console.error(error);
-                        showModelError(flatActive() && !solidKernel
-                            ? 'Não foi possível carregar o gerador de chaveiros lisos. Confira a conexão e escolha a imagem de novo.'
+                        if (error instanceof WebAssembly.RuntimeError && isKeychain()) solidKernel = kernelRequest = null;
+                        showModelError(error instanceof RingPlacementError ? error.message : isKeychain() && !solidKernel
+                            ? 'Não foi possível carregar a geometria do chaveiro. Confira a conexão e escolha a imagem de novo.'
                             : 'Não foi possível gerar o modelo. Tente uma imagem JPG ou PNG com menos detalhes.');
                     } finally {
                         if (revision === renderRevision) {
@@ -5591,7 +5594,8 @@ body.has-keychain-art #canvas-container {
 
             // Build once in millimeters, with the readable side facing the preview camera.
             // A half turn about Y at export puts this face on the bed without reversing lettering.
-            function makeFlatSolids({outline, masks, thickness, layer, ring, cavity}) {
+            class RingPlacementError extends Error {}
+            function makeKeychainSolids({outline, masks, thickness, layer, ring, cavity}) {
                 const {CrossSection} = solidKernel;
                 const owned = [];
                 function keep(value) { owned.push(value); return value; }
@@ -5607,17 +5611,42 @@ body.has-keychain-art #canvas-container {
                 }
                 try {
                     const silhouette = section(outline);
-                    // Build the backing below the colored layer. Partition the
-                    // face in 2D instead of carving every inlay out of the body.
                     const backing = thickness - layer;
-                    let body = extrude(silhouette, backing);
-                    let ringFace = null;
+                    let footprint = silhouette;
+                    let arc = null;
+                    let body;
                     if (ring) {
-                        const outer = disk(ring.outer, ring.center);
-                        const inner = disk(ring.inner, ring.center);
-                        const eye = keep(outer.subtract(inner));
-                        ringFace = keep(eye.subtract(silhouette));
-                        body = keep(body.add(extrude(eye, ring.height - layer, thickness - ring.height)));
+                        const eye = keep(disk(ring.outer, ring.center).subtract(disk(ring.inner, ring.center)));
+                        // O recorte pode deixar vários pedaços em reentrâncias. Só o arco
+                        // externo, na direção escolhida, deve ficar ligado à peça.
+                        const outside = keep(eye.subtract(silhouette));
+                        const pieces = outside.decompose();
+                        owned.push(...pieces);
+                        let best = -Infinity;
+                        for (const piece of pieces) {
+                            for (const loop of piece.toPolygons()) {
+                                for (const [x,y] of loop) {
+                                    const projection = (x-ring.center[0])*ring.dx + (y-ring.center[1])*ring.dy;
+                                    if (projection > best) { best = projection; arc = piece; }
+                                }
+                            }
+                        }
+                        if (!arc || best <= 0 || arc.area() >= eye.area() - 1e-6) {
+                            throw new RingPlacementError('Mude a posição ou o tamanho da argola para encaixá-la na borda.');
+                        }
+                        footprint = keep(silhouette.add(arc));
+                        // A parte comum é extrudada de uma vez, sem paredes internas.
+                        // Acima da base, somente o arco recortado sobe até o relevo.
+                        const common = Math.min(backing, ring.height - layer);
+                        const z = layer ? backing - common : 0;
+                        body = extrude(footprint, common, z);
+                        if (common < backing) {
+                            body = keep(body.add(extrude(silhouette, backing - common, layer ? 0 : common)));
+                        } else if (ring.height > thickness) {
+                            body = keep(body.add(extrude(arc, ring.height - thickness, thickness)));
+                        }
+                    } else {
+                        body = extrude(silhouette, backing);
                     }
                     if (cavity) {
                         body = keep(body.subtract(extrude(disk(12.5, cavity.center), 0.5, cavity.z)));
@@ -5632,31 +5661,34 @@ body.has-keychain-art #canvas-container {
                         solids.push(extrude(region, layer, backing));
                         remaining = keep(remaining.subtract(mask));
                     }
-                    if (ringFace) remaining = keep(remaining.add(ringFace));
-                    if (!remaining.isEmpty()) body = keep(body.add(extrude(remaining, layer, backing)));
+                    if (arc && layer) remaining = keep(remaining.add(arc));
+                    if (layer && !remaining.isEmpty()) body = keep(body.add(extrude(remaining, layer, backing)));
                     solids.push(body);
-                    return solids.map(solid => {
+                    const parts = solids.map(solid => {
                         // Remove sub-micron slivers at shared edges before conversion to Float32.
                         const clean = keep(solid.simplify(0.0001));
                         if (clean.isEmpty() || clean.status() !== 'NoError') throw Error('A imagem não formou uma área sólida.');
                         const mesh = clean.getMesh();
                         return {positions: mesh.vertProperties.slice(), indices: mesh.triVerts.slice()};
                     });
+                    return {parts, footprint: footprint.toPolygons()};
                 } finally {
                     for (const item of owned.reverse()) item.delete();
                 }
             }
 
-            function addFlatGeometry(width, height, scale, thickness) {
+            function addKeychainGeometry(width, height, scale, thickness) {
+                const flat = flatActive();
                 const mm = ([x, y]) => [(x - width / 2) * scale, (height / 2 - y) * scale];
                 const val = id => document.getElementById(id).valueAsNumber;
                 let ring = null, cavity = null;
                 if (document.getElementById('ringToggle').checked) {
-                    const center = findRingAttachPoint(getMainBaseOuterLocal(width, height), val('ringAngleInput') * Math.PI / 180);
+                    const angle = val('ringAngleInput') * Math.PI / 180;
+                    const center = findRingAttachPoint(getMainBaseOuterLocal(width, height), angle);
                     const outer = val('ringSizeInput') / 2;
                     ring = {center:[center.x * scale, center.y * scale], outer,
                         inner: Math.min(outer - 0.5, Math.max(0.4, outer - val('ringThicknessInput'))),
-                        height: Math.min(val('ringHeightInput'), thickness)};
+                        height: val('ringHeightInput'), dx: Math.cos(angle), dy: Math.sin(angle)};
                 }
                 if (document.getElementById('nfcToggle').checked && cachedNfcCenter) {
                     const center = mm([cachedNfcCenter.centerX, cachedNfcCenter.centerY]);
@@ -5665,20 +5697,21 @@ body.has-keychain-art #canvas-container {
                         .map(path => path.getPoints(48).map(p => [p.x, p.y])) : [];
                     cavity = {center, z: wifi ? 1.2 : (thickness - 0.5) / 2, icon};
                 }
-                const layer = Number(document.getElementById('flatLayer').value);
-                const colors = flatColors(flatArt);
-                // The same mesh drives the preview and download. A palette
-                // swap does not change geometry, but a change of body color does.
-                const shapeKey = JSON.stringify([scale, thickness, layer, ring, cavity, flatArt.body]);
-                const parts = flatArt.shapeKey === shapeKey ? flatArt.parts : makeFlatSolids({
+                const layer = flat ? Number(document.getElementById('flatLayer').value) : 0;
+                const shapeKey = flat && JSON.stringify([scale, thickness, layer, ring, cavity, flatArt.body]);
+                const result = flat && flatArt.shapeKey === shapeKey ? flatArt.geometry : makeKeychainSolids({
                     outline: cachedSmoothBase.map(p => p.outer.map(mm)),
-                    masks: flatMasks(flatArt).map(polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)))),
+                    masks: flat ? flatMasks(flatArt).map(polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)))) : [],
                     thickness, layer, ring, cavity
                 });
-                flatArt.parts = parts;
-                flatArt.shapeKey = shapeKey;
-                exportGroup.userData.flat = {parts, thickness, layer, colors};
-                currentReliefMaterial = null;
+                const {parts, footprint} = result;
+                exportGroup.userData.footprint = footprint;
+                if (flat) {
+                    flatArt.geometry = result;
+                    flatArt.shapeKey = shapeKey;
+                    exportGroup.userData.flat = {parts, thickness, layer, colors:flatColors(flatArt)};
+                    currentReliefMaterial = null;
+                }
                 parts.forEach(({positions, indices}, i) => {
                     const geo = new THREE.BufferGeometry();
                     geo.setAttribute('position', new THREE.BufferAttribute(positions.slice(), 3));
@@ -5688,7 +5721,7 @@ body.has-keychain-art #canvas-container {
                     const isBody = i === parts.length - 1;
                     const material = isBody ? currentBaseMaterial : new THREE.MeshStandardMaterial({roughness: 0.4});
                     material.flatShading = true;
-                    material.color.set(colors[i].cor);
+                    if (flat) material.color.set(exportGroup.userData.flat.colors[i].cor);
                     const mesh = new THREE.Mesh(geo, material);
                     mesh.userData.materialRole = isBody ? 'base' : 'relief';
                     exportGroup.add(mesh);
@@ -5932,15 +5965,12 @@ body.has-keychain-art #canvas-container {
                     const p1 = localOuter[i];
                     const p2 = localOuter[(i + 1) % n];
                     const t = raySegmentIntersection(cx, cy, dx, dy, p1[0], p1[1], p2[0], p2[1]);
-                    if (t !== null && (bestT === null || t < bestT)) bestT = t;
+                    if (t !== null && (bestT === null || t > bestT)) bestT = t;
                 }
                 if (bestT === null) {
-                    let maxDist = 0;
-                    localOuter.forEach(p => {
-                        const d = Math.hypot(p[0] - cx, p[1] - cy);
-                        if (d > maxDist) maxDist = d;
-                    });
-                    bestT = maxDist || 10;
+                    // O centro de uma forma côncava pode ficar fora dela.
+                    const tip = localOuter.reduce((a,b) => a[0]*dx+a[1]*dy > b[0]*dx+b[1]*dy ? a : b);
+                    return {x:tip[0], y:tip[1]};
                 }
                 return { x: cx + dx * bestT, y: cy + dy * bestT };
             }
@@ -6017,7 +6047,7 @@ body.has-keychain-art #canvas-container {
                 visualGroup.add(previewLine);
 
                 // Marcador circular no ponto exato onde a argola vai ser encaixada.
-                const markerGeo = new THREE.RingGeometry(Math.max(outerR * 0.8, 0.1), outerR, 32);
+                const markerGeo = new THREE.CircleGeometry(Math.min(outerR * 0.25, 1 / scale), 32);
                 const markerMat = new THREE.MeshBasicMaterial({ color: 0xFFA500, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false });
                 const marker = new THREE.Mesh(markerGeo, markerMat);
                 marker.name = 'ringPreviewMarker';
@@ -7673,10 +7703,7 @@ body.has-keychain-art #canvas-container {
                 const wifiScaleFactor = parseFloat(document.getElementById('wifiScaleInput').value) / 100.0;
 
                 const addRing = document.getElementById('ringToggle').checked;
-                const ringHeightMm = syncKeychainRingHeight();
-                const ringSizeMm = parseFloat(document.getElementById('ringSizeInput').value);
-                const ringThicknessMm = parseFloat(document.getElementById('ringThicknessInput').value);
-                const ringAngleDeg = parseFloat(document.getElementById('ringAngleInput').value);
+                syncKeychainRingHeight();
 
                 const maxDim = Math.max(cachedObjPxWidth || width, cachedObjPxHeight || height);
                 const scale = targetSize / maxDim;
@@ -7692,7 +7719,7 @@ body.has-keychain-art #canvas-container {
                 const flat = flatActive();
                 if (flat && cachedSmoothBase.length && solidKernel) {
                     try {
-                        addFlatGeometry(width, height, scale, baseHeight);
+                        addKeychainGeometry(width, height, scale, baseHeight);
                         refreshFlatSummary();
                     } catch (error) {
                         console.error(error);
@@ -7706,7 +7733,7 @@ body.has-keychain-art #canvas-container {
                                 return;
                             }
                         }
-                        const message = error.message?.startsWith('Uma área ficou pequena')
+                        const message = error instanceof RingPlacementError || error.message?.startsWith('Uma área ficou pequena')
                             ? error.message
                             : 'Não foi possível montar a peça. Tente menos cores ou uma arte com contornos mais simples.';
                         document.getElementById('flatSequence').textContent = message;
@@ -7716,7 +7743,9 @@ body.has-keychain-art #canvas-container {
                     }
                 }
 
-                if (!flat && createBase && cachedSmoothBase.length > 0) {
+                if (!flat && createBase && cachedSmoothBase.length && addRing) {
+                    addKeychainGeometry(width, height, scale, baseHeight);
+                } else if (!flat && createBase && cachedSmoothBase.length > 0) {
                     // OTIMIZAÇÃO: imagens com bastante ruído/detalhe (textura, pontos
                     // soltos, JPEG com granulado) podem gerar centenas de contornos
                     // separados depois da vetorização. Antes, CADA polígono virava um
@@ -7837,44 +7866,6 @@ body.has-keychain-art #canvas-container {
                         exportGroup.add(mesh);
                     }
 
-                    // Argola para chaveiro: um "furo" (anel) encaixado na lateral do
-                    // fundo, sempre no mesmo plano do fundo (nunca inclinado), com
-                    // sua própria altura (independente da altura do fundo).
-                    if (addRing) {
-                        const mainOuterLocal = getMainBaseOuterLocal(width, height);
-
-                        if (mainOuterLocal) {
-                            const angleRad = (ringAngleDeg * Math.PI) / 180;
-                            const attach = findRingAttachPoint(mainOuterLocal, angleRad);
-
-                            // Tamanho/espessura vêm em mm reais; convertidos para o espaço
-                            // "local" (mesma lógica do círculo-guia NFC: divide por scale,
-                            // já que o mainWrapper aplica esse scale em X/Y na frente).
-                            const outerRmm = ringSizeMm / 2;
-                            let innerRmm = Math.max(0.4, outerRmm - ringThicknessMm);
-                            innerRmm = Math.min(innerRmm, outerRmm - 0.5);
-                            if (innerRmm < 0) innerRmm = 0.4;
-
-                            const outerR = outerRmm / scale;
-                            const innerR = innerRmm / scale;
-
-                            const ringShape = new THREE.Shape();
-                            ringShape.absarc(attach.x, attach.y, outerR, 0, Math.PI * 2, false);
-                            const ringHole = new THREE.Path();
-                            ringHole.absarc(attach.x, attach.y, innerR, 0, Math.PI * 2, true);
-                            ringShape.holes.push(ringHole);
-
-                            // depth = ringHeightMm (altura própria da argola). Começa em
-                            // z=0, igual ao fundo, garantindo que fique reta/paralela a ele.
-                            const ringMesh = new THREE.Mesh(
-                                new THREE.ExtrudeGeometry(ringShape, { depth: ringHeightMm, bevelEnabled: false, curveSegments: 32 }),
-                                baseMaterial
-                            );
-                            ringMesh.position.z = 0;
-                            ringMesh.userData.materialRole = 'base';
-                            exportGroup.add(ringMesh);
-                        }
-                    }
                 }
 
                 if (!flat && cachedSmoothRelief.length > 0) {
@@ -9558,21 +9549,11 @@ body.has-keychain-art #canvas-container {
 
                 let paths = cachedSmoothBase.map(poly => polygonPath(poly.outer)).filter(Boolean);
 
-                // A argola é uma geometria independente da base; reproduzimos seu
-                // círculo e furo nas coordenadas finais, as mesmas usadas no modelo 3D.
-                if (document.getElementById('ringToggle').checked) {
-                    const mainOuter = getMainBaseOuterLocal(sourceWidth, sourceHeight);
-                    if (mainOuter) {
-                        const angle = parseFloat(document.getElementById('ringAngleInput').value) * Math.PI / 180;
-                        const attach = findRingAttachPoint(mainOuter, angle);
-                        const ringSize = parseFloat(document.getElementById('ringSizeInput').value);
-                        const ringThickness = parseFloat(document.getElementById('ringThicknessInput').value);
-                        const outerRadius = ringSize / 2;
-                        const innerRadius = Math.max(0.4, Math.min(outerRadius - 0.5, outerRadius - ringThickness));
-                        const cx = attach.x * scaleX + offsetX - minX;
-                        const cy = maxY - (attach.y * scaleY + offsetY);
-                        paths.push(`M ${(cx - outerRadius).toFixed(3)} ${cy.toFixed(3)} a ${outerRadius} ${outerRadius} 0 1 0 ${(outerRadius * 2).toFixed(3)} 0 a ${outerRadius} ${outerRadius} 0 1 0 ${(-outerRadius * 2).toFixed(3)} 0 M ${(cx - innerRadius).toFixed(3)} ${cy.toFixed(3)} a ${innerRadius} ${innerRadius} 0 1 1 ${(innerRadius * 2).toFixed(3)} 0 a ${innerRadius} ${innerRadius} 0 1 1 ${(-innerRadius * 2).toFixed(3)} 0`);
-                    }
+                // A silhueta já inclui o arco unido à base, em milímetros.
+                if (exportGroup.userData.footprint) {
+                    paths = exportGroup.userData.footprint.map(loop => 'M ' + loop.map(([x,y]) =>
+                        (x + offsetX - minX).toFixed(3) + ' ' + (maxY - y - offsetY).toFixed(3)
+                    ).join(' L ') + ' Z');
                 }
 
                 fitKeychainSilhouette.setAttribute('viewBox', `0 0 ${width} ${height}`);
