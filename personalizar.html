@@ -271,6 +271,16 @@
                 border-left: 2px solid var(--accent-teal);
             }
             .sub-menu.ring-sub { border-left-color: var(--accent-orange); }
+            .ring-styles { display:grid; grid-template-columns:1fr 1fr; padding:3px; gap:3px; border-radius:12px; background:#f5e5c3; margin-bottom:10px; }
+            #ringSubMenu .ring-styles label { display:block; position:relative; cursor:pointer; margin:0; }
+            .ring-styles input { position:absolute; opacity:0; width:1px; height:1px; }
+            .ring-styles span { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:4px; padding:7px 2px; height:100%; border-radius:9px; font-size:12px; line-height:1.2; font-weight:800; }
+            .ring-styles svg { width:32px; height:30px; fill:none; stroke:currentColor; stroke-width:2; }
+            .ring-styles input:checked + span { color:white; background:#196e66; }
+            .ring-styles input:focus-visible + span { outline:3px solid #c34c1d; }
+            #holeHint { margin:7px 0; color:#19645e; font-size:12px; line-height:1.4; font-weight:700; }
+            #holeHint[data-error] { color:#a33716; }
+            #fitHole { width:100%; border:1px solid #196e66; border-radius:9px; padding:8px; color:#196e66; background:white; font:inherit; font-size:12px; font-weight:800; cursor:pointer; }
 
             .mini-check {
                 display: flex; align-items: center; gap: 8px;
@@ -2845,7 +2855,7 @@ body.has-keychain-art #canvas-container {
                     <span
                         class="toggle-title"
                         style="color: var(--accent-orange-dark);"
-                        >Argola para chaveiro</span
+                        >Argola ou furo</span
                     >
                     <span class="toggle-switch">
                         <input type="checkbox" id="ringToggle" checked />
@@ -2853,20 +2863,31 @@ body.has-keychain-art #canvas-container {
                     </span>
                 </label>
                 <div class="toggle-hint">(requer "Base maciça" ativada)</div>
-                <div class="mini-guide">
-                    <span class="mini-guide-icon">💍</span
-                    ><span
-                        >Adiciona a argola por onde passa o chaveirinho de
-                        metal. Ela nasce da base, por isso precisa da "Base
-                        maciça" ligada.</span
-                    >
-                </div>
-
                 <div
                     id="ringSubMenu"
                     class="sub-menu ring-sub"
                     style="display: block;"
                 >
+                    <div class="ring-styles" role="radiogroup" aria-label="Como prender o chaveiro">
+                        <label><input type="radio" name="attachment" id="externalRing" value="external" checked /><span>
+                            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 12a6 6 0 1 1 12 0"/><rect x="3" y="12" width="26" height="18" rx="5"/></svg>
+                            Argola externa</span></label>
+                        <label><input type="radio" name="attachment" id="internalHole" value="hole" /><span>
+                            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="26" rx="6"/><circle cx="16" cy="11" r="3"/></svg>
+                            Furo no chaveiro</span></label>
+                    </div>
+                    <div id="holeSettings" hidden>
+                        <label class="field-label" for="holeSizeInput">Diâmetro do furo</label>
+                        <div class="slider-container">
+                            <input type="range" id="holeSizeInput" min="3" max="6" value="4" step="0.5" />
+                            <input type="number" id="holeSizeVal" class="slider-val-input" aria-label="Diâmetro do furo em milímetros" min="3" max="6" value="4" step="0.5" />
+                            <span class="unit-label">mm</span>
+                            <button type="button" class="reset-field-btn" data-reset="holeSizeInput" title="Voltar ao padrão">↺</button>
+                        </div>
+                        <p id="holeHint" aria-live="polite"></p>
+                        <button type="button" id="fitHole" hidden></button>
+                    </div>
+                    <div id="externalSettings">
                     <span class="field-label">Tamanho da argola:</span>
                     <div class="slider-container">
                         <input
@@ -2959,10 +2980,9 @@ body.has-keychain-art #canvas-container {
                         </button>
                     </div>
                     <div class="field-note">Até <span id="ringHeightLimit">1,3</span> mm. Use ↺ para acompanhar a altura do chaveiro.</div>
+                    </div>
 
-                    <span class="field-label" style="margin-top:10px;"
-                        >Posição ao redor do objeto:</span
-                    >
+                    <label class="field-label" style="margin-top:10px" id="ringPositionLabel" for="ringAngleInput">Posição ao redor do objeto</label>
                     <div class="slider-container">
                         <input
                             type="range"
@@ -4003,7 +4023,8 @@ body.has-keychain-art #canvas-container {
                 setMeshStatus(message, 'error');
                 clearActiveModel();
                 if (mobileLayoutQuery.matches) setOptionsPanelCollapsed(false);
-                document.getElementById('meshState').scrollIntoView({block: 'nearest'});
+                const holeError = isKeychain() && wantsHole() && document.getElementById('holeHint').hasAttribute('data-error');
+                document.getElementById(holeError ? 'keychainRingGroup' : 'meshState').scrollIntoView({block: 'nearest'});
             }
             function runHeavyWithLoading(message, fn) {
                 const revision = ++renderRevision;
@@ -4029,7 +4050,7 @@ body.has-keychain-art #canvas-container {
                         }
                     } catch (error) {
                         if (revision !== renderRevision) return;
-                        console.error(error);
+                        if (!(error instanceof RingPlacementError)) console.error(error);
                         if (error instanceof WebAssembly.RuntimeError && isKeychain()) solidKernel = kernelRequest = null;
                         showModelError(error instanceof RingPlacementError ? error.message : isKeychain() && !solidKernel
                             ? 'Não foi possível carregar a geometria do chaveiro. Confira a conexão e escolha a imagem de novo.'
@@ -4215,6 +4236,8 @@ body.has-keychain-art #canvas-container {
             }
 
             function resetArtworkCache() {
+                holeCache = null;
+                syncAttachmentControls();
                 clearTimeout(debounceTimer);
                 modelPending = false;
                 setMeshStatus();
@@ -4506,7 +4529,37 @@ body.has-keychain-art #canvas-container {
                 debouncedUpdate();
             });
 
+            function wantsHole() {
+                return document.getElementById('ringToggle').checked && document.getElementById('internalHole').checked;
+            }
+            function syncAttachmentControls() {
+                const hole = wantsHole();
+                document.getElementById('externalSettings').hidden = hole;
+                document.getElementById('holeSettings').hidden = !hole;
+                document.getElementById('ringPositionLabel').textContent = hole ? 'Posição desejada' : 'Posição ao redor do objeto';
+                document.querySelector('label[for="flatBody"]').textContent = hole ? 'Cor do verso' : 'Cor do verso e da argola';
+                const hint = document.getElementById('holeHint');
+                hint.removeAttribute('data-error');
+                hint.textContent = 'Escolha a posição. O furo se ajusta à borda e preserva o NFC e o Wi-Fi.';
+                document.getElementById('fitHole').hidden = true;
+            }
+            document.querySelectorAll('input[name="attachment"]').forEach(input => input.addEventListener('change', () => {
+                clearRingPreview();
+                syncAttachmentControls();
+                applyUpdateOnRelease();
+            }));
+            document.getElementById('holeSizeInput').addEventListener('input', e => {
+                document.getElementById('holeSizeVal').value = e.target.value;
+            });
+            document.getElementById('holeSizeInput').addEventListener('change', applyUpdateOnRelease);
+            document.getElementById('fitHole').addEventListener('click', e => {
+                const size = document.getElementById('sizeInput');
+                size.value = e.currentTarget.dataset.size;
+                size.dispatchEvent(new Event('input', {bubbles:true}));
+                size.dispatchEvent(new Event('change', {bubbles:true}));
+            });
             document.getElementById('ringToggle').addEventListener('change', (e) => {
+                syncAttachmentControls();
                 if (e.target.checked) document.getElementById('baseToggle').checked = true;
                 document.getElementById('ringSubMenu').style.display = e.target.checked ? 'block' : 'none';
                 if (!e.target.checked) clearRingPreview();
@@ -4636,6 +4689,7 @@ body.has-keychain-art #canvas-container {
                 ['baseHeightInput', 'baseHeightVal'],
                 ['reliefHeightInput', 'reliefHeightVal'],
                 ['ringSizeInput', 'ringSizeVal'],
+                ['holeSizeInput', 'holeSizeVal'],
                 ['ringThicknessInput', 'ringThicknessVal'],
                 ['ringHeightInput', 'ringHeightVal'],
                 ['ringAngleInput', 'ringAngleVal'],
@@ -5010,7 +5064,7 @@ body.has-keychain-art #canvas-container {
                         field.min = saved.min;
                         field.max = saved.max;
                     }
-                    if (field.type === 'checkbox') field.checked = saved.checked;
+                    if (field.type === 'checkbox' || field.type === 'radio') field.checked = saved.checked;
                     else field.value = saved.value;
                 });
                 for (const [section, toggle] of [
@@ -5595,7 +5649,111 @@ body.has-keychain-art #canvas-container {
             // Build once in millimeters, with the readable side facing the preview camera.
             // A half turn about Y at export puts this face on the bed without reversing lettering.
             class RingPlacementError extends Error {}
-            function makeKeychainSolids({outline, masks, thickness, layer, ring, cavity}) {
+            // Dimensões no mesmo plano em milímetros usado para recortar a peça.
+            const TAG_RADIUS = 12.5, HOLE_RIM = 1.5, HOLE_GAP = 1.2;
+            function keychainCavity(width, height, scale, thickness) {
+                if (!document.getElementById('nfcToggle').checked) return null;
+                if (!cachedNfcCenter) throw new RingPlacementError('Reative a etiqueta NFC para localizar o encaixe.');
+                const center = [(cachedNfcCenter.centerX - width/2)*scale, (height/2 - cachedNfcCenter.centerY)*scale];
+                const wifi = document.getElementById('wifiToggle').checked;
+                const ratio = document.getElementById('wifiScaleInput').valueAsNumber / 100;
+                const icon = wifi ? getWiFiHoles(...center, 1, ratio, cachedNfcCenter.maxR * scale)
+                    .map(path => path.getPoints(48).map(p => [p.x, p.y])) : [];
+                return {center, z: wifi ? 1.2 : (thickness - 0.5) / 2, icon};
+            }
+            function closestOnSegment([x,y], [ax,ay], [bx,by]) {
+                const dx = bx-ax, dy = by-ay;
+                const t = Math.max(0, Math.min(1, ((x-ax)*dx + (y-ay)*dy) / (dx*dx + dy*dy || 1)));
+                return [ax+t*dx, ay+t*dy];
+            }
+            function distanceFromLoop(point, loop) {
+                let min = Infinity;
+                for (let i=0, j=loop.length-1; i<loop.length; j=i++) {
+                    const [x,y] = closestOnSegment(point, loop[j], loop[i]);
+                    min = Math.min(min, Math.hypot(point[0]-x, point[1]-y));
+                }
+                return min;
+            }
+            // O ângulo só altera o alvo. Durante o arraste, reaproveite o perímetro permitido.
+            let holeCache;
+            function findHole(width, height, scale, angle, cavity) {
+                const radius = document.getElementById('holeSizeInput').valueAsNumber / 2;
+                const key = JSON.stringify([scale, radius, cavity]);
+                const rim = radius + HOLE_RIM, gap = radius + HOLE_GAP;
+                if (holeCache?.base !== cachedSmoothBase || holeCache.key !== key) {
+                    const outline = getMainBaseOuterLocal(width, height).map(([x,y]) => [x*scale,y*scale]);
+                    const {CrossSection} = solidKernel;
+                    const owned = [];
+                    function keep(x) { owned.push(x); return x; }
+                    try {
+                        // Folga extra para a aproximação dos arcos por segmentos.
+                        const main = keep(new CrossSection([outline], 'EvenOdd'));
+                        let area = keep(main.offset(-rim-0.03, 'Round', 2, 96));
+                        if (cavity) {
+                            const tag = keep(keep(CrossSection.circle(TAG_RADIUS+gap+0.04,128)).translate(cavity.center));
+                            area = keep(area.subtract(tag));
+                            if (cavity.icon.length) {
+                                const wifi = keep(new CrossSection(cavity.icon, 'EvenOdd'));
+                                area = keep(area.subtract(keep(wifi.offset(gap+0.03, 'Round', 2, 96))));
+                            }
+                        }
+                        holeCache = {base:cachedSmoothBase, key, outline, paths:area.toPolygons()};
+                    } finally {
+                        for (const item of owned.reverse()) item.delete();
+                    }
+                }
+                const {outline, paths} = holeCache;
+                if (!paths.length) return null;
+                const {x,y} = findRingAttachPoint(outline, angle);
+                let center = null, best = Infinity;
+                for (const path of paths) {
+                    for (let i=0, j=path.length-1; i<path.length; j=i++) {
+                        const p = closestOnSegment([x,y], path[j], path[i]);
+                        const d = Math.hypot(p[0]-x,p[1]-y);
+                        if (d < best) { best = d; center = p; }
+                    }
+                }
+                // Verificação independente contra os contornos originais antes de perfurar.
+                if (!center || !pointInPolygon(center,outline) || distanceFromLoop(center,outline) < rim) return null;
+                if (cavity && (Math.hypot(center[0]-cavity.center[0],center[1]-cavity.center[1]) < TAG_RADIUS+gap ||
+                    cavity.icon.some(loop => pointInPolygon(center,loop) || distanceFromLoop(center,loop) < gap))) return null;
+                const [cx,cy] = polygonCentroid(outline);
+                const degrees = (Math.round(Math.atan2(center[1]-cy, center[0]-cx)*180/Math.PI)+360)%360;
+                return {center, radius, degrees};
+            }
+            function placeHole(width, height, scale, thickness, angle, cavity) {
+                const hole = findHole(width,height,scale,angle,cavity);
+                const hint = document.getElementById('holeHint');
+                const fit = document.getElementById('fitHole');
+                fit.hidden = true;
+                hint.removeAttribute('data-error');
+                if (hole) {
+                    hint.textContent = 'Furo a ' + hole.degrees + '°. ' + (cavity
+                        ? 'A posição se ajusta para preservar a etiqueta NFC' + (cavity.icon.length ? ' e o Wi-Fi.' : '.')
+                        : 'A posição acompanha a borda do desenho.');
+                    return hole;
+                }
+                const size = document.getElementById('sizeInput');
+                let low = size.valueAsNumber + 1, high = Number(size.max), suggested = null;
+                while (low <= high) {
+                    const mid = Math.floor((low+high)/2);
+                    const s = mid / Math.max(cachedObjPxWidth,cachedObjPxHeight);
+                    if (findHole(width,height,s,angle,keychainCavity(width,height,s,thickness))) {
+                        suggested = mid;
+                        high = mid-1;
+                    } else low = mid+1;
+                }
+                if (suggested) {
+                    fit.dataset.size = suggested;
+                    fit.textContent = 'Aumentar chaveiro para ' + suggested + ' mm';
+                    fit.hidden = false;
+                }
+                hint.dataset.error = 'true';
+                hint.textContent = (cavity ? 'Falta espaço entre a borda e a área do NFC. ' : 'Falta espaço na borda. ') +
+                    (suggested ? 'Aumente a peça ou use a argola externa.' : 'Reduza o furo ou use a argola externa.');
+                throw new RingPlacementError(hint.textContent);
+            }
+            function makeKeychainSolids({outline, masks, thickness, layer, ring, cavity, hole, relief}) {
                 const {CrossSection} = solidKernel;
                 const owned = [];
                 function keep(value) { owned.push(value); return value; }
@@ -5610,7 +5768,8 @@ body.has-keychain-art #canvas-container {
                     return keep(keep(CrossSection.circle(radius, 96)).translate(center));
                 }
                 try {
-                    const silhouette = section(outline);
+                    const base = section(outline);
+                    const silhouette = hole ? keep(base.subtract(disk(hole.radius, hole.center))) : base;
                     const backing = thickness - layer;
                     let footprint = silhouette;
                     let arc = null;
@@ -5649,7 +5808,7 @@ body.has-keychain-art #canvas-container {
                         body = extrude(silhouette, backing);
                     }
                     if (cavity) {
-                        body = keep(body.subtract(extrude(disk(12.5, cavity.center), 0.5, cavity.z)));
+                        body = keep(body.subtract(extrude(disk(TAG_RADIUS, cavity.center), 0.5, cavity.z)));
                         if (cavity.icon.length) body = keep(body.subtract(extrude(section(cavity.icon), 0.2)));
                     }
                     let remaining = silhouette;
@@ -5663,6 +5822,14 @@ body.has-keychain-art #canvas-container {
                     }
                     if (arc && layer) remaining = keep(remaining.add(arc));
                     if (layer && !remaining.isEmpty()) body = keep(body.add(extrude(remaining, layer, backing)));
+                    let raisedVolume = 0;
+                    if (relief) {
+                        const raised = keep(section(relief.loops).intersect(silhouette));
+                        if (!raised.isEmpty()) {
+                            raisedVolume = raised.area() * relief.depth;
+                            body = keep(body.add(extrude(raised, relief.depth, thickness)));
+                        }
+                    }
                     solids.push(body);
                     const parts = solids.map(solid => {
                         // Remove sub-micron slivers at shared edges before conversion to Float32.
@@ -5671,7 +5838,7 @@ body.has-keychain-art #canvas-container {
                         const mesh = clean.getMesh();
                         return {positions: mesh.vertProperties.slice(), indices: mesh.triVerts.slice()};
                     });
-                    return {parts, footprint: footprint.toPolygons()};
+                    return {parts, footprint: footprint.toPolygons(), raisedVolume};
                 } finally {
                     for (const item of owned.reverse()) item.delete();
                 }
@@ -5681,31 +5848,31 @@ body.has-keychain-art #canvas-container {
                 const flat = flatActive();
                 const mm = ([x, y]) => [(x - width / 2) * scale, (height / 2 - y) * scale];
                 const val = id => document.getElementById(id).valueAsNumber;
-                let ring = null, cavity = null;
-                if (document.getElementById('ringToggle').checked) {
-                    const angle = val('ringAngleInput') * Math.PI / 180;
+                const cavity = keychainCavity(width, height, scale, thickness);
+                const angle = val('ringAngleInput') * Math.PI / 180;
+                const hole = wantsHole() ? placeHole(width,height,scale,thickness,angle,cavity) : null;
+                let ring = null;
+                if (document.getElementById('ringToggle').checked && !hole) {
                     const center = findRingAttachPoint(getMainBaseOuterLocal(width, height), angle);
                     const outer = val('ringSizeInput') / 2;
                     ring = {center:[center.x * scale, center.y * scale], outer,
                         inner: Math.min(outer - 0.5, Math.max(0.4, outer - val('ringThicknessInput'))),
                         height: val('ringHeightInput'), dx: Math.cos(angle), dy: Math.sin(angle)};
                 }
-                if (document.getElementById('nfcToggle').checked && cachedNfcCenter) {
-                    const center = mm([cachedNfcCenter.centerX, cachedNfcCenter.centerY]);
-                    const wifi = document.getElementById('wifiToggle').checked;
-                    const icon = wifi ? getWiFiHoles(...center, 1, val('wifiScaleInput') / 100, cachedNfcCenter.maxR * scale)
-                        .map(path => path.getPoints(48).map(p => [p.x, p.y])) : [];
-                    cavity = {center, z: wifi ? 1.2 : (thickness - 0.5) / 2, icon};
-                }
                 const layer = flat ? Number(document.getElementById('flatLayer').value) : 0;
-                const shapeKey = flat && JSON.stringify([scale, thickness, layer, ring, cavity, flatArt.body]);
+                const shapeKey = flat && JSON.stringify([scale, thickness, layer, ring, cavity, hole, flatArt.body]);
+                const toLoops = polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)));
                 const result = flat && flatArt.shapeKey === shapeKey ? flatArt.geometry : makeKeychainSolids({
                     outline: cachedSmoothBase.map(p => p.outer.map(mm)),
-                    masks: flat ? flatMasks(flatArt).map(polys => polys.flatMap(p => [p.outer, ...p.holes].map(loop => loop.map(mm)))) : [],
-                    thickness, layer, ring, cavity
+                    masks: flat ? flatMasks(flatArt).map(toLoops) : [],
+                    relief: hole && !flat ? {loops:toLoops(cachedSmoothRelief), depth:val('reliefHeightInput')} : null,
+                    thickness, layer, ring, cavity, hole
                 });
                 const {parts, footprint} = result;
                 exportGroup.userData.footprint = footprint;
+                exportGroup.userData.hole = hole;
+                exportGroup.userData.raisedVolume = result.raisedVolume;
+                currentReliefMaterial = null;
                 if (flat) {
                     flatArt.geometry = result;
                     flatArt.shapeKey = shapeKey;
@@ -5722,7 +5889,31 @@ body.has-keychain-art #canvas-container {
                     const material = isBody ? currentBaseMaterial : new THREE.MeshStandardMaterial({roughness: 0.4});
                     material.flatShading = true;
                     if (flat) material.color.set(exportGroup.userData.flat.colors[i].cor);
-                    const mesh = new THREE.Mesh(geo, material);
+                    // A peça furada em relevo é um sólido único no STL. Separe apenas
+                    // os índices de exibição para manter as duas cores na prévia.
+                    let materials = material;
+                    if (result.raisedVolume > 0) {
+                        const grouped = new Uint32Array(indices.length);
+                        let front = 0, end = indices.length;
+                        for (let t=0; t<indices.length; t+=3) {
+                            const raised = Math.max(positions[3*indices[t]+2], positions[3*indices[t+1]+2],
+                                positions[3*indices[t+2]+2]) > thickness + 0.0001;
+                            const start = raised ? (end -= 3) : front;
+                            if (!raised) front += 3;
+                            grouped[start] = indices[t];
+                            grouped[start+1] = indices[t+1];
+                            grouped[start+2] = indices[t+2];
+                        }
+                        geo.setIndex(new THREE.BufferAttribute(grouped, 1));
+                        geo.addGroup(0, front, 0);
+                        geo.addGroup(end, indices.length-end, 1);
+                        currentReliefMaterial = new THREE.MeshStandardMaterial({
+                            color:visualPreviewColors.relief || selectedReliefColor || 0x151515,
+                            roughness:0.3, metalness:0.2, flatShading:true
+                        });
+                        materials = [material, currentReliefMaterial];
+                    }
+                    const mesh = new THREE.Mesh(geo, materials);
                     mesh.userData.materialRole = isBody ? 'base' : 'relief';
                     exportGroup.add(mesh);
                 });
@@ -6025,11 +6216,18 @@ body.has-keychain-art #canvas-container {
                 const ringAngleDeg = parseFloat(document.getElementById('ringAngleInput').value);
                 const angleRad = (ringAngleDeg * Math.PI) / 180;
                 const [cx, cy] = polygonCentroid(mainOuterLocal);
-                const attach = findRingAttachPoint(mainOuterLocal, angleRad);
-
                 const targetSize = parseFloat(document.getElementById('sizeInput').value);
                 const maxDim = Math.max(cachedObjPxWidth, cachedObjPxHeight);
                 const scale = targetSize / maxDim;
+                let attach = findRingAttachPoint(mainOuterLocal, angleRad);
+                let hole = null;
+                if (wantsHole()) {
+                    if (!solidKernel || modelPending) return;
+                    const cavity = keychainCavity(cachedWidth,cachedHeight,scale,document.getElementById('baseHeightInput').valueAsNumber);
+                    hole = findHole(cachedWidth,cachedHeight,scale,angleRad,cavity);
+                    if (!hole) return;
+                    attach = {x:hole.center[0]/scale, y:hole.center[1]/scale};
+                }
 
                 const ringSizeMm = parseFloat(document.getElementById('ringSizeInput').value);
                 const outerR = (ringSizeMm / 2) / scale;
@@ -6047,13 +6245,14 @@ body.has-keychain-art #canvas-container {
                 visualGroup.add(previewLine);
 
                 // Marcador circular no ponto exato onde a argola vai ser encaixada.
-                const markerGeo = new THREE.CircleGeometry(Math.min(outerR * 0.25, 1 / scale), 32);
+                const markerGeo = new THREE.CircleGeometry(hole ? hole.radius / scale : Math.min(outerR * 0.25, 1 / scale), 48);
                 const markerMat = new THREE.MeshBasicMaterial({ color: 0xFFA500, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false });
                 const marker = new THREE.Mesh(markerGeo, markerMat);
                 marker.name = 'ringPreviewMarker';
                 marker.renderOrder = 999;
                 marker.position.set(attach.x, attach.y, 0.1);
                 visualGroup.add(marker);
+                requestRender();
             }
 
             // Algoritmo de relaxamento para remover serrilhados (stair-stepping) dos pixels
@@ -7677,6 +7876,7 @@ body.has-keychain-art #canvas-container {
             }
 
             function createAccurate3DModel(width, height, resetCamera = false) {
+                if (!mainWrapper) resetCamera = true;
                 if (mainWrapper) {
                     scene.remove(mainWrapper);
                     mainWrapper.traverse(child => {
@@ -7722,7 +7922,7 @@ body.has-keychain-art #canvas-container {
                         addKeychainGeometry(width, height, scale, baseHeight);
                         refreshFlatSummary();
                     } catch (error) {
-                        console.error(error);
+                        if (!(error instanceof RingPlacementError)) console.error(error);
                         if (error instanceof WebAssembly.RuntimeError) {
                             solidKernel = kernelRequest = null;
                             if (!flatReducedResolution && cachedUploadedImage) {
@@ -7868,7 +8068,7 @@ body.has-keychain-art #canvas-container {
 
                 }
 
-                if (!flat && cachedSmoothRelief.length > 0) {
+                if (!flat && !exportGroup.userData.hole && cachedSmoothRelief.length > 0) {
                     // Quando existe base maciça, o relevo começa exatamente na
                     // mesma altura (z) onde termina o topo da base — as duas
                     // faces ficam perfeitamente coplanares. Isso causa
@@ -9061,6 +9261,9 @@ body.has-keychain-art #canvas-container {
                         if (mesh.userData.materialRole === 'relief') lastReliefVolumeMm3 += v;
                         else lastBaseVolumeMm3 += v;
                     });
+                    const raised = Math.min(lastBaseVolumeMm3, exportGroup.userData.raisedVolume || 0);
+                    lastBaseVolumeMm3 -= raised;
+                    lastReliefVolumeMm3 += raised;
                 }
                 requestRender();
                 refreshBudget();
@@ -9075,7 +9278,8 @@ body.has-keychain-art #canvas-container {
             function refreshBudget() {
                 if (!hasModel()) {
                     const failed = document.getElementById('meshState').dataset.state === 'error';
-                    const placeholder = failed ? 'Revise a imagem' : modelPending ? 'Gerando modelo…' : 'Envie uma imagem';
+                    const adjustHole = failed && isKeychain() && wantsHole() && document.getElementById('holeHint').hasAttribute('data-error');
+                    const placeholder = adjustHole ? 'Ajuste o furo' : failed ? 'Revise a imagem' : modelPending ? 'Gerando modelo…' : 'Envie uma imagem';
                     lastUnitSellPrice = 0;
                     lastUnitMinimumPrice = MINIMUM_UNIT_CHARGE;
                     lastLaborSellPrice = 0;
@@ -9091,7 +9295,7 @@ body.has-keychain-art #canvas-container {
                     if (unit) unit.textContent = placeholder;
                     if (total) total.textContent = placeholder;
                     const note = document.getElementById('laborNote');
-                    if (note) note.textContent = modelPending ? 'Aguarde a prévia para ver o orçamento.' : 'Envie uma imagem para calcular o orçamento. Frete à parte.';
+                    if (note) note.textContent = adjustHole ? 'Confira as opções em Argola ou furo.' : modelPending ? 'Aguarde a prévia para ver o orçamento.' : 'Envie uma imagem para calcular o orçamento. Frete à parte.';
                     return;
                 }
                 ['orderNowBtn', 'downloadBtn'].forEach(id => { const button = document.getElementById(id); if (button) button.disabled = false; });
@@ -10260,7 +10464,9 @@ body.has-keychain-art #canvas-container {
                         linhas.push(
                             `Base maciça: ${isChaveiroOnly && !!document.getElementById('baseToggle')?.checked ? 'sim' : 'não'}`,
                             flatPalette ? 'Acabamento: frente lisa' : `Altura do relevo: ${isChaveiroOnly ? (document.getElementById('reliefHeightInput')?.value ?? '') + ' mm' : 'não se aplica'}`,
-                            `Argola para chaveiro: ${isChaveiroOnly && !!document.getElementById('ringToggle')?.checked ? 'sim' : 'não'}`
+                            exportGroup?.userData.hole
+                                ? `Furo no chaveiro: Ø ${(2*exportGroup.userData.hole.radius).toLocaleString('pt-BR')} mm a ${exportGroup.userData.hole.degrees}°, sem argola externa`
+                                : `Argola para chaveiro: ${isChaveiroOnly && !!document.getElementById('ringToggle')?.checked ? 'sim' : 'não'}`
                         );
                     }
                     linhas.push(
