@@ -53,16 +53,21 @@ function edit(state,{action,id,item}) {
       const firstDueDate=paymentMode==='received'?item.date:item.firstDueDate;
       check(validDateOnly(firstDueDate),'Informe uma data válida para o primeiro vencimento.');
       const totalCents=Math.round(amount*100);
-      check(totalCents>=count,'O valor total precisa permitir pelo menos R$ 0,01 por parcela.');
-      const regularCents=Math.floor(totalCents/count);
+      const requestedAdvance=paymentMode==='received'?0:Number(item?.advanceAmount||0);
+      check(Number.isFinite(requestedAdvance)&&requestedAdvance>=0,'Informe um adiantamento válido.');
+      const advanceCents=Math.round(requestedAdvance*100);
+      check(advanceCents<totalCents,'O adiantamento precisa ser menor que o valor total. Se o valor já foi pago por completo, selecione “Já recebido”.');
+      const balanceCents=totalCents-advanceCents;
+      check(balanceCents>=count,'O saldo restante precisa permitir pelo menos R$ 0,01 por parcela.');
+      const regularCents=Math.floor(balanceCents/count);
       const paid=paymentMode==='received';
       const installments=Array.from({length:count},(_,index)=>({
         id:crypto.randomUUID(),number:index+1,
-        amount:(index===count-1?totalCents-regularCents*(count-1):regularCents)/100,
+        amount:(index===count-1?balanceCents-regularCents*(count-1):regularCents)/100,
         dueDate:addMonths(firstDueDate,index),paid,paidAt:paid?new Date().toISOString():null
       }));
       state.parallelRevenues ||= [];
-      state.parallelRevenues.unshift({...stamp,description,amount:totalCents/100,date:`${item.date}T12:00:00.000Z`,paymentMode,installments});
+      state.parallelRevenues.unshift({...stamp,description,amount:totalCents/100,advance:advanceCents/100,advancePaidAt:advanceCents?new Date().toISOString():null,date:`${item.date}T12:00:00.000Z`,paymentMode,installments});
       break;
     }
     case 'deleteParallelRevenue': {

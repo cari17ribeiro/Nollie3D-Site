@@ -221,11 +221,12 @@ const localDateInputValue = () => {
 };
 const getParallelRevenueSummary = entry => {
     const total=Number(entry.amount||0);
+    const advance=Math.min(total,Math.max(0,Number(entry.advance||0)));
     const installments=Array.isArray(entry.installments)&&entry.installments.length
         ?entry.installments
         :[{id:'legacy-paid',number:1,amount:total,dueDate:String(entry.date||'').slice(0,10),paid:true,paidAt:entry.date}];
-    const received=installments.filter(part=>part.paid).reduce((sum,part)=>sum+Number(part.amount||0),0);
-    return {total,received,pending:Math.max(0,total-received),installments};
+    const received=Math.min(total,advance+installments.filter(part=>part.paid).reduce((sum,part)=>sum+Number(part.amount||0),0));
+    return {total,advance,received,pending:Math.max(0,total-received),installments};
 };
 const formatParallelRevenueDate = value => {
     const normalized=String(value||'');
@@ -314,7 +315,7 @@ function Manager() {
         description: '', amount: '', category: EXPENSE_CATEGORIES[0],
         label:'', filamentMaterial: 'PLA', filamentWeightKg: '1', filamentColor: '#10b981'
     });
-    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue(),paymentMode:'received',firstDueDate:localDateInputValue(),installmentCount:'3'});
+    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue(),paymentMode:'received',advanceAmount:'0',firstDueDate:localDateInputValue(),installmentCount:'3'});
     useEffect(() => {
         if (view === 'analytics') setTimeout(() => setChartMounted(true), 100);
         else setChartMounted(false);
@@ -444,8 +445,13 @@ function Manager() {
         e.preventDefault();
         const description=newParallelRevenue.description.trim();
         const amount=Number(newParallelRevenue.amount);
+        const advanceAmount=Number(newParallelRevenue.advanceAmount||0);
         if(!description || description.length>120 || !Number.isFinite(amount) || amount<=0 || !newParallelRevenue.date || !['received','pending','installments'].includes(newParallelRevenue.paymentMode)) {
             alert('Confira a descrição, a data e o valor do faturamento.');
+            return;
+        }
+        if(newParallelRevenue.paymentMode!=='received'&&(!Number.isFinite(advanceAmount)||advanceAmount<0||Math.round(advanceAmount*100)>=Math.round(amount*100))) {
+            alert('O adiantamento deve ser igual ou maior que zero e menor que o valor total. Para registrar tudo como recebido, selecione “Já recebido”.');
             return;
         }
         if(newParallelRevenue.paymentMode!=='received' && !newParallelRevenue.firstDueDate) {
@@ -454,7 +460,7 @@ function Manager() {
         }
         if(await save('parallelRevenue',null,{...newParallelRevenue,description,amount})) {
             const today=localDateInputValue();
-            setNewParallelRevenue({description:'',amount:'',date:today,paymentMode:'received',firstDueDate:today,installmentCount:'3'});
+            setNewParallelRevenue({description:'',amount:'',date:today,paymentMode:'received',advanceAmount:'0',firstDueDate:today,installmentCount:'3'});
         }
     };
     const handleDeleteParallelRevenue = id => window.confirm('Apagar este faturamento paralelo?') && save('deleteParallelRevenue',id);
@@ -472,6 +478,7 @@ function Manager() {
     },{billed:0,received:0,pending:0});
     const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.received;
     const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.pending;
+    const projectedRevenue = revenue + pendingRevenue;
     const cost = expenses.reduce((a, b) => a + parseFloat(b.amount || 0), 0);
     const profit = revenue - cost;
     const totalOrders = orders.length;
@@ -539,12 +546,21 @@ function Manager() {
                 </nav>
 
                 <div className="p-6 mt-auto">
-                    <div className="bg-slate-950/50 border border-white/5 p-5 rounded-2xl mb-4 relative overflow-hidden">
-                        <div className="absolute -top-4 -right-4 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl"></div>
-                        <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Lucro Atual</span>
-                        <span className={`text-2xl font-black ${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                            R$ {profit.toFixed(2)}
-                        </span>
+                    <div className="grid grid-cols-2 gap-2 mb-4">
+                        <div className="bg-slate-950/50 border border-white/5 p-3 rounded-2xl relative overflow-hidden min-w-0">
+                            <div className="absolute -top-4 -right-4 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl"></div>
+                            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block mb-1 leading-tight">Lucro atual</span>
+                            <span className={`text-base font-black whitespace-nowrap ${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                R$ {profit.toFixed(2)}
+                            </span>
+                        </div>
+                        <div className="bg-slate-950/50 border border-white/5 p-3 rounded-2xl relative overflow-hidden min-w-0" title="Receita recebida mais pedidos em aberto e valores que ainda faltam receber.">
+                            <div className="absolute -top-4 -right-4 w-16 h-16 bg-cyan-500/10 rounded-full blur-xl"></div>
+                            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block mb-1 leading-tight">Faturamento previsto</span>
+                            <span className="text-base font-black text-cyan-300 whitespace-nowrap">
+                                R$ {projectedRevenue.toFixed(2)}
+                            </span>
+                        </div>
                     </div>
                     <a href="https://nollie3d.com/personalizar.html?v=chaveiros7#chaveiros-lisos" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
                     <div className="text-xs text-slate-400 truncate mt-4">{state.account}</div><button className="block mt-2 text-red-300" onClick={logout}>Sair da conta</button>
@@ -950,6 +966,12 @@ function Manager() {
                                                 <option value="installments">Parcelado</option>
                                             </Select>
                                             {newParallelRevenue.paymentMode!=='received'&&(
+                                                <div>
+                                                    <Input label="Adiantamento já recebido (R$)" type="number" min="0" step="0.01" value={newParallelRevenue.advanceAmount} onChange={e=>setNewParallelRevenue({...newParallelRevenue,advanceAmount:e.target.value})} placeholder="0,00" />
+                                                    <p className="text-xs text-slate-500 mt-1">Esse valor entra como recebido e é descontado do saldo a pagar.</p>
+                                                </div>
+                                            )}
+                                            {newParallelRevenue.paymentMode!=='received'&&(
                                                 <div className="bg-slate-950/40 p-4 rounded-2xl border border-slate-800 animate-fade-in">
                                                     <Input label={newParallelRevenue.paymentMode==='installments'?'Vencimento da 1ª parcela':'Data prevista de recebimento'} type="date" value={newParallelRevenue.firstDueDate} onChange={e=>setNewParallelRevenue({...newParallelRevenue,firstDueDate:e.target.value})} required />
                                                     {newParallelRevenue.paymentMode==='installments'&&(
@@ -960,7 +982,7 @@ function Manager() {
                                                 </div>
                                             )}
                                             <div className="bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-400 leading-relaxed">
-                                                Só parcelas confirmadas entram na receita e no lucro; o restante aparece em <span className="text-amber-300 font-semibold">A Receber</span>. Custos vão em <span className="text-red-300 font-semibold">Despesas</span>.
+                                                Adiantamentos recebidos e parcelas confirmadas entram na receita e no lucro; o saldo restante aparece em <span className="text-amber-300 font-semibold">A Receber</span>. Custos vão em <span className="text-red-300 font-semibold">Despesas</span>.
                                             </div>
                                             <Button type="submit" className="w-full py-4" disabled={isLoading}>
                                                 <Icon name="Plus" size={18} /> Registrar faturamento
@@ -1013,6 +1035,15 @@ function Manager() {
                                                             <div className="bg-amber-950/30 rounded-xl px-3 py-2"><span className="text-amber-300/70 block">Pendente</span><span className="text-amber-200 font-bold">R$ {summary.pending.toFixed(2)}</span></div>
                                                         </div>
                                                         <div className="space-y-2">
+                                                            {summary.advance>0&&(
+                                                                <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-950/30 border border-emerald-500/20 rounded-xl px-3 py-2.5">
+                                                                    <div>
+                                                                        <p className="text-sm text-slate-200 font-semibold">Adiantamento <span className="text-slate-500 font-normal">• recebido em {formatParallelRevenueDate(entry.advancePaidAt||entry.date)}</span></p>
+                                                                        <p className="text-xs mt-0.5 text-emerald-300">Recebido · R$ {summary.advance.toFixed(2)}</p>
+                                                                    </div>
+                                                                    <span className="text-xs font-semibold text-emerald-300 px-2">Abatido do saldo</span>
+                                                                </div>
+                                                            )}
                                                             {summary.installments.map((part,index)=>{
                                                                 const partLabel=summary.installments.length===1?'Pagamento único':`Parcela ${part.number||index+1} de ${summary.installments.length}`;
                                                                 const dateLabel=part.paid?`confirmada em ${formatParallelRevenueDate(part.paidAt||entry.date)}`:`vence ${formatParallelRevenueDate(part.dueDate||entry.date)}`;
