@@ -679,21 +679,23 @@ function Manager() {
                                     <div className="flex justify-between items-center mb-8">
                                         <h3 className="font-bold text-white flex items-center gap-3 text-lg"><span className="w-2 h-6 bg-emerald-500 rounded-full"></span> Balanço Financeiro</h3>
                                     </div>
-                                    <div className="flex-1 flex items-end justify-around gap-2 sm:gap-6 pb-2 border-b border-slate-800">
+                                    <div className="flex-1 min-h-0 flex items-stretch justify-around gap-2 sm:gap-6 pb-2 border-b border-slate-800">
                                         {[
                                             { label: 'Receita', value: revenue, color: 'bg-emerald-500', hover: 'hover:bg-emerald-400', text: 'text-emerald-100' },
                                             { label: 'Despesas', value: cost, color: 'bg-red-500', hover: 'hover:bg-red-400', text: 'text-red-100' },
-                                            { label: 'Lucro', value: Math.max(profit, 0), color: profit >= 0 ? 'bg-blue-500' : 'bg-slate-700', hover: profit >= 0 ? 'hover:bg-blue-400' : '', text: profit >= 0 ? 'text-blue-100' : 'text-slate-400', display: profit },
+                                            { label: 'Lucro', value: Math.abs(profit), color: profit >= 0 ? 'bg-blue-500' : 'bg-red-700', hover: profit >= 0 ? 'hover:bg-blue-400' : 'hover:bg-red-600', text: profit >= 0 ? 'text-blue-100' : 'text-red-100', display: profit },
                                             { label: 'A Receber', value: pendingRevenue, color: 'bg-yellow-500', hover: 'hover:bg-yellow-400', text: 'text-yellow-100' }
                                         ].map((bar, i) => (
-                                            <div key={i} className="flex flex-col items-center gap-4 group w-14 sm:w-24">
-                                                <div
-                                                    className={`w-full ${bar.color} rounded-t-xl relative chart-bar flex items-end justify-center pb-3 ${bar.hover} transition-all duration-300 shadow-[0_0_15px_rgba(0,0,0,0.2)]`}
-                                                    style={{ height: getBarHeight(bar.value) }}
-                                                >
-                                                    <span className={`text-[10px] sm:text-xs font-bold ${bar.text} opacity-0 group-hover:opacity-100 transition-opacity -translate-y-8 absolute whitespace-nowrap bg-slate-800 px-2 py-1 rounded-md border border-white/10 shadow-xl`}>
-                                                        R$ {(bar.display !== undefined ? bar.display : bar.value).toFixed(0)}
-                                                    </span>
+                                            <div key={i} className="flex flex-col items-center gap-4 group w-14 sm:w-24 h-full">
+                                                <div className="relative flex-1 min-h-0 w-full flex items-end">
+                                                    <div
+                                                        className={`w-full ${bar.color} rounded-t-xl relative chart-bar flex items-end justify-center pb-3 ${bar.hover} transition-all duration-300 shadow-[0_0_15px_rgba(0,0,0,0.2)]`}
+                                                        style={{ height: getBarHeight(bar.value) }}
+                                                    >
+                                                        <span className={`text-[10px] sm:text-xs font-bold ${bar.text} opacity-0 group-hover:opacity-100 transition-opacity -translate-y-8 absolute whitespace-nowrap bg-slate-800 px-2 py-1 rounded-md border border-white/10 shadow-xl`}>
+                                                            R$ {(bar.display !== undefined ? bar.display : bar.value).toFixed(0)}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                                 <span className="text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-wider">{bar.label}</span>
                                             </div>
