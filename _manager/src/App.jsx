@@ -219,6 +219,20 @@ const localDateInputValue = () => {
     const now = new Date();
     return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+const getParallelRevenueSummary = entry => {
+    const total=Number(entry.amount||0);
+    const installments=Array.isArray(entry.installments)&&entry.installments.length
+        ?entry.installments
+        :[{id:'legacy-paid',number:1,amount:total,dueDate:String(entry.date||'').slice(0,10),paid:true,paidAt:entry.date}];
+    const received=installments.filter(part=>part.paid).reduce((sum,part)=>sum+Number(part.amount||0),0);
+    return {total,received,pending:Math.max(0,total-received),installments};
+};
+const formatParallelRevenueDate = value => {
+    const normalized=String(value||'');
+    const dateOnly=normalized.match(/^\d{4}-\d{2}-\d{2}$/)?.[0];
+    const date=new Date(dateOnly?`${dateOnly}T12:00:00`:normalized);
+    return Number.isNaN(date.getTime())?'—':date.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
+};
 
 export default function App() {
 
@@ -300,7 +314,7 @@ function Manager() {
         description: '', amount: '', category: EXPENSE_CATEGORIES[0],
         label:'', filamentMaterial: 'PLA', filamentWeightKg: '1', filamentColor: '#10b981'
     });
-    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue()});
+    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue(),paymentMode:'received',firstDueDate:localDateInputValue(),installmentCount:'3'});
     useEffect(() => {
         if (view === 'analytics') setTimeout(() => setChartMounted(true), 100);
         else setChartMounted(false);
@@ -430,25 +444,34 @@ function Manager() {
         e.preventDefault();
         const description=newParallelRevenue.description.trim();
         const amount=Number(newParallelRevenue.amount);
-        if(!description || description.length>120 || !Number.isFinite(amount) || amount<=0 || !newParallelRevenue.date) {
-            alert('Confira a descrição, a data e o valor recebido.');
+        if(!description || description.length>120 || !Number.isFinite(amount) || amount<=0 || !newParallelRevenue.date || !['received','pending','installments'].includes(newParallelRevenue.paymentMode)) {
+            alert('Confira a descrição, a data e o valor do faturamento.');
             return;
         }
-        const date=new Date(`${newParallelRevenue.date}T12:00:00`).toISOString();
-        if(await save('parallelRevenue',null,{description,amount,date})) {
-            setNewParallelRevenue({description:'',amount:'',date:localDateInputValue()});
+        if(newParallelRevenue.paymentMode!=='received' && !newParallelRevenue.firstDueDate) {
+            alert('Informe a data prevista da primeira parcela.');
+            return;
+        }
+        if(await save('parallelRevenue',null,{...newParallelRevenue,description,amount})) {
+            const today=localDateInputValue();
+            setNewParallelRevenue({description:'',amount:'',date:today,paymentMode:'received',firstDueDate:today,installmentCount:'3'});
         }
     };
     const handleDeleteParallelRevenue = id => window.confirm('Apagar este faturamento paralelo?') && save('deleteParallelRevenue',id);
+    const handleToggleParallelInstallment = (entryId,installmentId,paid) => window.confirm(paid?'Confirmar que essa parcela foi recebida?':'Reabrir essa parcela como pendente?') && save('toggleParallelInstallment',entryId,{installmentId,paid});
+    const handleCompleteParallelRevenue = id => window.confirm('Marcar todas as parcelas restantes como recebidas?') && save('receiveAllParallelInstallments',id);
     const openSpoolHistory = (filament) => {
         setSelectedSpoolForHistory(filament);
         setHistoryModalOpen(true);
     };
 
     const parallelRevenueEntries = parallelRevenues.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
-    const parallelRevenue = parallelRevenueEntries.reduce((total,entry)=>total+Number(entry.amount||0),0);
-    const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelRevenue;
-    const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
+    const parallelTotals = parallelRevenueEntries.reduce((totals,entry)=>{
+        const summary=getParallelRevenueSummary(entry);
+        return {billed:totals.billed+summary.total,received:totals.received+summary.received,pending:totals.pending+summary.pending};
+    },{billed:0,received:0,pending:0});
+    const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.received;
+    const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.pending;
     const cost = expenses.reduce((a, b) => a + parseFloat(b.amount || 0), 0);
     const profit = revenue - cost;
     const totalOrders = orders.length;
@@ -889,8 +912,19 @@ function Manager() {
                                     <p className="text-slate-400 font-medium">Registre valores recebidos fora dos pedidos acompanhados neste painel.</p>
                                 </div>
                                 <div className="bg-emerald-500/10 px-5 py-3 rounded-2xl border border-emerald-500/20">
-                                    <span className="text-xs text-emerald-300/70 uppercase font-bold tracking-wider block">Total registrado</span>
-                                    <span className="text-2xl font-black text-emerald-400">R$ {parallelRevenue.toFixed(2)}</span>
+                                    <span className="text-xs text-emerald-300/70 uppercase font-bold tracking-wider block">Total faturado</span>
+                                    <span className="text-2xl font-black text-emerald-400">R$ {parallelTotals.billed.toFixed(2)}</span>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                                <div className="bg-emerald-500/10 px-4 py-3 rounded-2xl border border-emerald-500/20">
+                                    <span className="text-xs text-emerald-300/70 uppercase font-bold tracking-wider block">Já recebido</span>
+                                    <span className="text-xl font-black text-emerald-400">R$ {parallelTotals.received.toFixed(2)}</span>
+                                </div>
+                                <div className="bg-amber-500/10 px-4 py-3 rounded-2xl border border-amber-500/20">
+                                    <span className="text-xs text-amber-300/70 uppercase font-bold tracking-wider block">Saldo pendente</span>
+                                    <span className="text-xl font-black text-amber-300">R$ {parallelTotals.pending.toFixed(2)}</span>
                                 </div>
                             </div>
 
@@ -902,16 +936,31 @@ function Manager() {
                                             <span className="w-10 h-10 bg-emerald-500/15 rounded-xl flex items-center justify-center border border-emerald-500/20">
                                                 <Icon name="CircleDollarSign" className="text-emerald-400" size={20} />
                                             </span>
-                                            Novo recebimento
+                                            Novo faturamento
                                         </h3>
-                                        <p className="text-sm text-slate-400 mb-6 relative z-10">Ex.: venda na orla, serviço por fora ou outro trabalho que não virou pedido no painel.</p>
+                                        <p className="text-sm text-slate-400 mb-6 relative z-10">Registre uma venda ou serviço e acompanhe o valor recebido ou que ainda falta receber.</p>
 
                                         <form onSubmit={handleAddParallelRevenue} className="space-y-4 relative z-10">
                                             <Input label="Origem ou descrição" value={newParallelRevenue.description} onChange={e=>setNewParallelRevenue({...newParallelRevenue,description:e.target.value})} placeholder="Ex.: venda na orla" maxLength={120} required />
-                                            <Input label="Valor recebido (R$)" type="number" min="0.01" step="0.01" value={newParallelRevenue.amount} onChange={e=>setNewParallelRevenue({...newParallelRevenue,amount:e.target.value})} placeholder="0,00" required />
-                                            <Input label="Data do recebimento" type="date" value={newParallelRevenue.date} onChange={e=>setNewParallelRevenue({...newParallelRevenue,date:e.target.value})} required />
+                                            <Input label="Valor total faturado (R$)" type="number" min="0.01" step="0.01" value={newParallelRevenue.amount} onChange={e=>setNewParallelRevenue({...newParallelRevenue,amount:e.target.value})} placeholder="0,00" required />
+                                            <Input label="Data do faturamento" type="date" value={newParallelRevenue.date} onChange={e=>setNewParallelRevenue({...newParallelRevenue,date:e.target.value})} required />
+                                            <Select label="Recebimento" value={newParallelRevenue.paymentMode} onChange={e=>setNewParallelRevenue({...newParallelRevenue,paymentMode:e.target.value})}>
+                                                <option value="received">Já recebido</option>
+                                                <option value="pending">Pendente — pagamento único</option>
+                                                <option value="installments">Parcelado</option>
+                                            </Select>
+                                            {newParallelRevenue.paymentMode!=='received'&&(
+                                                <div className="bg-slate-950/40 p-4 rounded-2xl border border-slate-800 animate-fade-in">
+                                                    <Input label={newParallelRevenue.paymentMode==='installments'?'Vencimento da 1ª parcela':'Data prevista de recebimento'} type="date" value={newParallelRevenue.firstDueDate} onChange={e=>setNewParallelRevenue({...newParallelRevenue,firstDueDate:e.target.value})} required />
+                                                    {newParallelRevenue.paymentMode==='installments'&&(
+                                                        <Select label="Quantidade de parcelas" value={newParallelRevenue.installmentCount} onChange={e=>setNewParallelRevenue({...newParallelRevenue,installmentCount:e.target.value})}>
+                                                            {Array.from({length:23},(_,i)=>i+2).map(count=><option key={count} value={count}>{count} parcelas mensais</option>)}
+                                                        </Select>
+                                                    )}
+                                                </div>
+                                            )}
                                             <div className="bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-400 leading-relaxed">
-                                                O valor soma à receita e ao lucro do dashboard. Se houve custo, lance-o uma vez em <span className="text-red-300 font-semibold">Despesas</span>.
+                                                Só parcelas confirmadas entram na receita e no lucro; o restante aparece em <span className="text-amber-300 font-semibold">A Receber</span>. Custos vão em <span className="text-red-300 font-semibold">Despesas</span>.
                                             </div>
                                             <Button type="submit" className="w-full py-4" disabled={isLoading}>
                                                 <Icon name="Plus" size={18} /> Registrar faturamento
@@ -924,7 +973,7 @@ function Manager() {
                                     <div className="bg-slate-900/60 backdrop-blur-xl rounded-3xl border border-white/5 shadow-2xl overflow-hidden min-h-[420px]">
                                         <div className="p-6 border-b border-slate-800 bg-slate-800/30 flex items-center justify-between gap-4">
                                             <div>
-                                                <h3 className="font-bold text-white text-lg">Histórico de recebimentos</h3>
+                                                <h3 className="font-bold text-white text-lg">Faturamentos e parcelas</h3>
                                                 <p className="text-xs text-slate-400 mt-1">{parallelRevenueEntries.length} lançamento{parallelRevenueEntries.length===1?'':'s'} sem pedido vinculado</p>
                                             </div>
                                             <Icon name="ReceiptText" className="text-emerald-400" size={22} />
@@ -937,21 +986,59 @@ function Manager() {
                                                     <p className="text-sm mt-1">Os lançamentos aparecem aqui e entram no lucro do dashboard.</p>
                                                 </div>
                                             )}
-                                            {parallelRevenueEntries.map(entry=>(
-                                                <div key={entry.id} className="bg-slate-800/40 border border-slate-700/50 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-4 hover:bg-slate-700/40 transition-all group">
-                                                    <div className="flex items-center gap-3 min-w-0">
-                                                        <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><Icon name="ArrowDownLeft" size={18} /></div>
-                                                        <div className="min-w-0">
-                                                            <p className="font-bold text-slate-100 truncate">{entry.description}</p>
-                                                            <p className="text-xs text-slate-500 mt-1">{new Date(entry.date).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'})} • Fora dos pedidos</p>
+                                            {parallelRevenueEntries.map(entry=>{
+                                                const summary=getParallelRevenueSummary(entry);
+                                                const hasStoredInstallments=Array.isArray(entry.installments)&&entry.installments.length>0;
+                                                const completed=summary.pending<0.005;
+                                                const status=completed?'Concluído':summary.received>0?'Parcial':'Pendente';
+                                                const statusStyle=completed?'text-emerald-300 bg-emerald-500/10 border-emerald-500/20':summary.received>0?'text-amber-200 bg-amber-500/10 border-amber-500/20':'text-slate-300 bg-slate-700/40 border-slate-600/50';
+                                                return (
+                                                    <div key={entry.id} className="bg-slate-800/40 border border-slate-700/50 p-4 sm:p-5 rounded-2xl hover:bg-slate-700/40 transition-all group">
+                                                        <div className="flex items-start justify-between gap-4">
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><Icon name="Receipt" size={18} /></div>
+                                                                <div className="min-w-0">
+                                                                    <p className="font-bold text-slate-100 truncate">{entry.description}</p>
+                                                                    <p className="text-xs text-slate-500 mt-1">Faturado em {formatParallelRevenueDate(entry.date)} • Fora dos pedidos</p>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${statusStyle}`}>{status}</span>
+                                                                <button onClick={()=>handleDeleteParallelRevenue(entry.id)} aria-label={`Apagar ${entry.description}`} className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-slate-500 hover:bg-red-500/20 hover:text-red-400 border border-slate-700 hover:border-red-500/30 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Icon name="Trash2" size={16} /></button>
+                                                            </div>
                                                         </div>
+                                                        <div className="grid grid-cols-3 gap-2 my-4 text-xs">
+                                                            <div className="bg-slate-950/40 rounded-xl px-3 py-2"><span className="text-slate-500 block">Faturado</span><span className="text-slate-200 font-bold">R$ {summary.total.toFixed(2)}</span></div>
+                                                            <div className="bg-emerald-950/30 rounded-xl px-3 py-2"><span className="text-emerald-300/70 block">Recebido</span><span className="text-emerald-300 font-bold">R$ {summary.received.toFixed(2)}</span></div>
+                                                            <div className="bg-amber-950/30 rounded-xl px-3 py-2"><span className="text-amber-300/70 block">Pendente</span><span className="text-amber-200 font-bold">R$ {summary.pending.toFixed(2)}</span></div>
+                                                        </div>
+                                                        <div className="space-y-2">
+                                                            {summary.installments.map((part,index)=>{
+                                                                const partLabel=summary.installments.length===1?'Pagamento único':`Parcela ${part.number||index+1} de ${summary.installments.length}`;
+                                                                const dateLabel=part.paid?`confirmada em ${formatParallelRevenueDate(part.paidAt||entry.date)}`:`vence ${formatParallelRevenueDate(part.dueDate||entry.date)}`;
+                                                                return (
+                                                                    <div key={part.id||index} className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/40 border border-slate-800 rounded-xl px-3 py-2.5">
+                                                                        <div>
+                                                                            <p className="text-sm text-slate-200 font-semibold">{partLabel} <span className="text-slate-500 font-normal">• {dateLabel}</span></p>
+                                                                            <p className={`text-xs mt-0.5 ${part.paid?'text-emerald-300':'text-amber-300'}`}>{part.paid?'Recebida':'Aguardando recebimento'} · R$ {Number(part.amount||0).toFixed(2)}</p>
+                                                                        </div>
+                                                                        {hasStoredInstallments?(
+                                                                            <button type="button" onClick={()=>handleToggleParallelInstallment(entry.id,part.id, !part.paid)} className={`text-xs font-bold px-3 py-2 rounded-lg border transition-colors ${part.paid?'text-slate-400 border-slate-700 hover:text-red-300 hover:border-red-500/30':'text-emerald-300 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20'}`}>
+                                                                                {part.paid?<><Icon name="Undo2" size={14} className="inline mr-1"/>Desfazer</>:<><Icon name="Check" size={14} className="inline mr-1"/>Confirmar recebimento</>}
+                                                                            </button>
+                                                                        ):<span className="text-xs font-semibold text-emerald-300 px-2">Recebida</span>}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                        {!completed&&summary.installments.length>1&&(
+                                                            <Button variant="outline" className="mt-3 w-full" onClick={()=>handleCompleteParallelRevenue(entry.id)}>
+                                                                <Icon name="CheckCheck" size={16} /> Concluir recebimento de todas as parcelas
+                                                            </Button>
+                                                        )}
                                                     </div>
-                                                    <div className="flex items-center gap-3 sm:gap-5 shrink-0">
-                                                        <span className="font-black text-emerald-400">+ R$ {Number(entry.amount||0).toFixed(2)}</span>
-                                                        <button onClick={()=>handleDeleteParallelRevenue(entry.id)} aria-label={`Apagar ${entry.description}`} className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-slate-500 hover:bg-red-500/20 hover:text-red-400 border border-slate-700 hover:border-red-500/30 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Icon name="Trash2" size={16} /></button>
-                                                    </div>
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 </div>

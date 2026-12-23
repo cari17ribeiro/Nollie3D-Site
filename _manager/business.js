@@ -8,6 +8,18 @@ function catalog(state) {
 function check(value,message='Dados inválidos.') {
   if (!value) throw Error(message);
 }
+function validDateOnly(value) {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+}
+function addMonths(value,offset) {
+  const [year,month,day]=value.split('-').map(Number);
+  const first=new Date(Date.UTC(year,month-1+offset,1));
+  const lastDay=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+  const due=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth(),Math.min(day,lastDay)));
+  return due.toISOString().slice(0,10);
+}
 function edit(state,{action,id,item}) {
   const order=state.orders.find(o=>o.id===id);
   const stamp={id:crypto.randomUUID(),date:new Date().toISOString()};
@@ -31,12 +43,26 @@ function edit(state,{action,id,item}) {
     case 'parallelRevenue': {
       const description=typeof item?.description==='string'?item.description.trim():'';
       const amount=Number(item?.amount);
-      const date=new Date(item?.date);
       check(description && description.length<=120 && !/[\x00-\x1f]/.test(description),'Confira a descrição.');
-      check(Number.isFinite(amount) && amount>0,'Informe um valor recebido maior que zero.');
-      check(Number.isFinite(date.getTime()),'Informe uma data válida.');
+      check(Number.isFinite(amount) && amount>=0.01,'Informe um valor faturado maior que zero.');
+      check(validDateOnly(item?.date),'Informe uma data válida para o faturamento.');
+      const paymentMode=item?.paymentMode||'received';
+      check(['received','pending','installments'].includes(paymentMode),'Confira a forma de recebimento.');
+      const count=paymentMode==='installments'?Number(item.installmentCount):1;
+      check(Number.isInteger(count)&&count>=1&&count<=24&&(paymentMode!=='installments'||count>=2),'Informe de 2 a 24 parcelas.');
+      const firstDueDate=paymentMode==='received'?item.date:item.firstDueDate;
+      check(validDateOnly(firstDueDate),'Informe uma data válida para o primeiro vencimento.');
+      const totalCents=Math.round(amount*100);
+      check(totalCents>=count,'O valor total precisa permitir pelo menos R$ 0,01 por parcela.');
+      const regularCents=Math.floor(totalCents/count);
+      const paid=paymentMode==='received';
+      const installments=Array.from({length:count},(_,index)=>({
+        id:crypto.randomUUID(),number:index+1,
+        amount:(index===count-1?totalCents-regularCents*(count-1):regularCents)/100,
+        dueDate:addMonths(firstDueDate,index),paid,paidAt:paid?new Date().toISOString():null
+      }));
       state.parallelRevenues ||= [];
-      state.parallelRevenues.unshift({...stamp,description,amount,date:date.toISOString()});
+      state.parallelRevenues.unshift({...stamp,description,amount:totalCents/100,date:`${item.date}T12:00:00.000Z`,paymentMode,installments});
       break;
     }
     case 'deleteParallelRevenue': {
@@ -44,6 +70,27 @@ function edit(state,{action,id,item}) {
       const count=state.parallelRevenues.length;
       state.parallelRevenues=state.parallelRevenues.filter(entry=>entry.id!==id);
       check(state.parallelRevenues.length<count,'Lançamento de faturamento não encontrado.');
+      break;
+    }
+    case 'toggleParallelInstallment': {
+      const entry=(state.parallelRevenues||[]).find(row=>row.id===id);
+      const installment=entry?.installments?.find(part=>part.id===item?.installmentId);
+      check(installment,'Parcela não encontrada.');
+      check(typeof item.paid==='boolean','Confira o status da parcela.');
+      installment.paid=item.paid;
+      installment.paidAt=item.paid?new Date().toISOString():null;
+      break;
+    }
+    case 'receiveAllParallelInstallments': {
+      const entry=(state.parallelRevenues||[]).find(row=>row.id===id);
+      check(entry?.installments?.length,'Parcelas não encontradas.');
+      let changed=false;
+      for(const installment of entry.installments)if(!installment.paid){
+        installment.paid=true;
+        installment.paidAt=new Date().toISOString();
+        changed=true;
+      }
+      check(changed,'Todas as parcelas já foram recebidas.');
       break;
     }
     case 'deleteOrder':state.orders=state.orders.filter(o=>o.id!==id);break;
