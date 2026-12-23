@@ -219,13 +219,19 @@ const localDateInputValue = () => {
     const now = new Date();
     return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+const getParallelInstallmentReceived = part => {
+    const amount=Math.max(0,Number(part?.amount||0));
+    const value=part?.receivedAmount===undefined?(part?.paid?amount:0):Number(part.receivedAmount||0);
+    return Math.min(amount,Math.max(0,Number.isFinite(value)?value:0));
+};
 const getParallelRevenueSummary = entry => {
     const total=Number(entry.amount||0);
     const advance=Math.min(total,Math.max(0,Number(entry.advance||0)));
     const installments=Array.isArray(entry.installments)&&entry.installments.length
         ?entry.installments
         :[{id:'legacy-paid',number:1,amount:total,dueDate:String(entry.date||'').slice(0,10),paid:true,paidAt:entry.date}];
-    const received=Math.min(total,advance+installments.filter(part=>part.paid).reduce((sum,part)=>sum+Number(part.amount||0),0));
+    const installmentReceived=installments.reduce((sum,part)=>sum+getParallelInstallmentReceived(part),0);
+    const received=Math.min(total,(entry.advanceEmbedded?0:advance)+installmentReceived);
     return {total,advance,received,pending:Math.max(0,total-received),installments};
 };
 const formatParallelRevenueDate = value => {
@@ -315,7 +321,9 @@ function Manager() {
         description: '', amount: '', category: EXPENSE_CATEGORIES[0],
         label:'', filamentMaterial: 'PLA', filamentWeightKg: '1', filamentColor: '#10b981'
     });
-    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue(),paymentMode:'received',advanceAmount:'0',firstDueDate:localDateInputValue(),installmentCount:'3'});
+    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue(),paymentMode:'received',advanceAmount:'0',advanceAllocation:'nearest',firstDueDate:localDateInputValue(),installmentCount:'3'});
+    const [parallelPaymentDrafts,setParallelPaymentDrafts] = useState({});
+    const [editingParallelDueDate,setEditingParallelDueDate] = useState(null);
     useEffect(() => {
         if (view === 'analytics') setTimeout(() => setChartMounted(true), 100);
         else setChartMounted(false);
@@ -460,12 +468,31 @@ function Manager() {
         }
         if(await save('parallelRevenue',null,{...newParallelRevenue,description,amount})) {
             const today=localDateInputValue();
-            setNewParallelRevenue({description:'',amount:'',date:today,paymentMode:'received',advanceAmount:'0',firstDueDate:today,installmentCount:'3'});
+            setNewParallelRevenue({description:'',amount:'',date:today,paymentMode:'received',advanceAmount:'0',advanceAllocation:'nearest',firstDueDate:today,installmentCount:'3'});
         }
     };
     const handleDeleteParallelRevenue = id => window.confirm('Apagar este faturamento paralelo?') && save('deleteParallelRevenue',id);
     const handleToggleParallelInstallment = (entryId,installmentId,paid) => window.confirm(paid?'Confirmar que essa parcela foi recebida?':'Reabrir essa parcela como pendente?') && save('toggleParallelInstallment',entryId,{installmentId,paid});
     const handleCompleteParallelRevenue = id => window.confirm('Marcar todas as parcelas restantes como recebidas?') && save('receiveAllParallelInstallments',id);
+    const handleRecordParallelPayment = async (event,entry) => {
+        event.preventDefault();
+        const paymentDraft=parallelPaymentDrafts[entry.id]||{};
+        const amount=Number(paymentDraft.amount);
+        const summary=getParallelRevenueSummary(entry);
+        if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)>Math.round(summary.pending*100)) {
+            alert('Informe um valor maior que zero e que não ultrapasse o saldo pendente.');
+            return;
+        }
+        if(await save('recordParallelPayment',entry.id,{amount,allocationMode:paymentDraft.allocationMode||'nearest'})) {
+            setParallelPaymentDrafts(current=>({...current,[entry.id]:{amount:'',allocationMode:paymentDraft.allocationMode||'nearest'}}));
+        }
+    };
+    const handleSaveParallelDueDate = async () => {
+        if(!editingParallelDueDate?.value)return alert('Selecione a nova data de vencimento.');
+        if(await save('rescheduleParallelInstallment',editingParallelDueDate.entryId,{
+            installmentId:editingParallelDueDate.installmentId,dueDate:editingParallelDueDate.value
+        }))setEditingParallelDueDate(null);
+    };
     const openSpoolHistory = (filament) => {
         setSelectedSpoolForHistory(filament);
         setHistoryModalOpen(true);
@@ -477,10 +504,19 @@ function Manager() {
         return {billed:totals.billed+summary.total,received:totals.received+summary.received,pending:totals.pending+summary.pending};
     },{billed:0,received:0,pending:0});
     const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.received;
-    const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelTotals.pending;
-    const projectedRevenue = revenue + pendingRevenue;
+    const pendingOrderRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
+    const pendingRevenue = pendingOrderRevenue + parallelTotals.pending;
     const cost = expenses.reduce((a, b) => a + parseFloat(b.amount || 0), 0);
     const profit = revenue - cost;
+    const projectedNet = profit + pendingRevenue;
+    const pendingInstallmentDates=parallelRevenueEntries.flatMap(entry=>getParallelRevenueSummary(entry).installments
+        .filter(part=>Number(part.amount||0)-getParallelInstallmentReceived(part)>0.005)
+        .map(part=>String(part.dueDate||'').slice(0,10))
+        .filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)));
+    const latestPendingInstallmentDate=pendingInstallmentDates.sort().at(-1);
+    const projectedNetDate=pendingRevenue<=0?'Sem saldo a receber':pendingOrderRevenue>0
+        ?(latestPendingInstallmentDate?`Parcelas até ${formatParallelRevenueDate(latestPendingInstallmentDate)} · pedidos sem prazo`:'Pedidos em aberto sem data prevista')
+        :(latestPendingInstallmentDate?`Até ${formatParallelRevenueDate(latestPendingInstallmentDate)}`:'Sem vencimento definido');
     const totalOrders = orders.length;
 
     const columns = [
@@ -554,12 +590,13 @@ function Manager() {
                                 R$ {profit.toFixed(2)}
                             </span>
                         </div>
-                        <div className="bg-slate-950/50 border border-white/5 p-3 rounded-2xl relative overflow-hidden min-w-0" title="Receita recebida mais pedidos em aberto e valores que ainda faltam receber.">
+                        <div className="bg-slate-950/50 border border-white/5 p-3 rounded-2xl relative overflow-hidden min-w-0" title="Lucro atual mais os valores a receber; as despesas já foram descontadas.">
                             <div className="absolute -top-4 -right-4 w-16 h-16 bg-cyan-500/10 rounded-full blur-xl"></div>
-                            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block mb-1 leading-tight">Faturamento previsto</span>
-                            <span className="text-base font-black text-cyan-300 whitespace-nowrap">
-                                R$ {projectedRevenue.toFixed(2)}
+                            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block mb-1 leading-tight">Saldo previsto</span>
+                            <span className={`text-base font-black whitespace-nowrap ${projectedNet>=0?'text-cyan-300':'text-red-300'}`}>
+                                R$ {projectedNet.toFixed(2)}
                             </span>
+                            <span className="text-[8px] leading-tight text-slate-500 block mt-1">{projectedNetDate}</span>
                         </div>
                     </div>
                     <a href="https://nollie3d.com/personalizar.html?v=chaveiros7#chaveiros-lisos" className="text-emerald-300 text-sm">Abrir geradores da Nollie</a>
@@ -971,6 +1008,12 @@ function Manager() {
                                                     <p className="text-xs text-slate-500 mt-1">Esse valor entra como recebido e é descontado do saldo a pagar.</p>
                                                 </div>
                                             )}
+                                            {newParallelRevenue.paymentMode==='installments'&&Number(newParallelRevenue.advanceAmount)>0&&(
+                                                <Select label="Como abater o adiantamento" value={newParallelRevenue.advanceAllocation} onChange={e=>setNewParallelRevenue({...newParallelRevenue,advanceAllocation:e.target.value})}>
+                                                    <option value="nearest">Abater primeiro a parcela mais próxima</option>
+                                                    <option value="even">Distribuir igualmente entre as parcelas</option>
+                                                </Select>
+                                            )}
                                             {newParallelRevenue.paymentMode!=='received'&&(
                                                 <div className="bg-slate-950/40 p-4 rounded-2xl border border-slate-800 animate-fade-in">
                                                     <Input label={newParallelRevenue.paymentMode==='installments'?'Vencimento da 1ª parcela':'Data prevista de recebimento'} type="date" value={newParallelRevenue.firstDueDate} onChange={e=>setNewParallelRevenue({...newParallelRevenue,firstDueDate:e.target.value})} required />
@@ -1011,6 +1054,7 @@ function Manager() {
                                             {parallelRevenueEntries.map(entry=>{
                                                 const summary=getParallelRevenueSummary(entry);
                                                 const hasStoredInstallments=Array.isArray(entry.installments)&&entry.installments.length>0;
+                                                const supportsPartialPayments=Boolean(entry.advanceEmbedded||entry.paymentAllocationVersion);
                                                 const completed=summary.pending<0.005;
                                                 const status=completed?'Concluído':summary.received>0?'Parcial':'Pendente';
                                                 const statusStyle=completed?'text-emerald-300 bg-emerald-500/10 border-emerald-500/20':summary.received>0?'text-amber-200 bg-amber-500/10 border-amber-500/20':'text-slate-300 bg-slate-700/40 border-slate-600/50';
@@ -1046,18 +1090,35 @@ function Manager() {
                                                             )}
                                                             {summary.installments.map((part,index)=>{
                                                                 const partLabel=summary.installments.length===1?'Pagamento único':`Parcela ${part.number||index+1} de ${summary.installments.length}`;
-                                                                const dateLabel=part.paid?`confirmada em ${formatParallelRevenueDate(part.paidAt||entry.date)}`:`vence ${formatParallelRevenueDate(part.dueDate||entry.date)}`;
+                                                                const partReceived=getParallelInstallmentReceived(part);
+                                                                const partRemaining=Math.max(0,Number(part.amount||0)-partReceived);
+                                                                const partPaid=partRemaining<0.005;
+                                                                const dateLabel=partPaid?`confirmada em ${formatParallelRevenueDate(part.paidAt||entry.date)}`:`vence ${formatParallelRevenueDate(part.dueDate||entry.date)}`;
+                                                                const isEditingDueDate=editingParallelDueDate?.entryId===entry.id&&editingParallelDueDate?.installmentId===part.id;
                                                                 return (
                                                                     <div key={part.id||index} className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/40 border border-slate-800 rounded-xl px-3 py-2.5">
-                                                                        <div>
+                                                                        <div className="min-w-0 flex-1">
                                                                             <p className="text-sm text-slate-200 font-semibold">{partLabel} <span className="text-slate-500 font-normal">• {dateLabel}</span></p>
-                                                                            <p className={`text-xs mt-0.5 ${part.paid?'text-emerald-300':'text-amber-300'}`}>{part.paid?'Recebida':'Aguardando recebimento'} · R$ {Number(part.amount||0).toFixed(2)}</p>
+                                                                            <p className={`text-xs mt-0.5 ${partPaid?'text-emerald-300':partReceived>0?'text-cyan-300':'text-amber-300'}`}>
+                                                                                {partPaid?`Recebida · R$ ${Number(part.amount||0).toFixed(2)}`:partReceived>0?`Parcial: R$ ${partReceived.toFixed(2)} recebido · R$ ${partRemaining.toFixed(2)} restante`:`Aguardando recebimento · R$ ${partRemaining.toFixed(2)}`}
+                                                                            </p>
+                                                                            {!partPaid&&hasStoredInstallments&&(
+                                                                                isEditingDueDate?(
+                                                                                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                                                                                        <input aria-label={`Novo vencimento da ${partLabel}`} type="date" value={editingParallelDueDate.value} onChange={event=>setEditingParallelDueDate({...editingParallelDueDate,value:event.target.value})} className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100" />
+                                                                                        <button type="button" disabled={isLoading} onClick={handleSaveParallelDueDate} className="text-xs font-bold text-emerald-300 hover:text-emerald-200 disabled:opacity-50">Salvar data</button>
+                                                                                        <button type="button" onClick={()=>setEditingParallelDueDate(null)} className="text-xs text-slate-400 hover:text-white">Cancelar</button>
+                                                                                    </div>
+                                                                                ):(
+                                                                                    <button type="button" onClick={()=>setEditingParallelDueDate({entryId:entry.id,installmentId:part.id,value:String(part.dueDate||'').slice(0,10)})} className="mt-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200">Alterar vencimento</button>
+                                                                                )
+                                                                            )}
                                                                         </div>
-                                                                        {hasStoredInstallments?(
-                                                                            <button type="button" onClick={()=>handleToggleParallelInstallment(entry.id,part.id, !part.paid)} className={`text-xs font-bold px-3 py-2 rounded-lg border transition-colors ${part.paid?'text-slate-400 border-slate-700 hover:text-red-300 hover:border-red-500/30':'text-emerald-300 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20'}`}>
-                                                                                {part.paid?<><Icon name="Undo2" size={14} className="inline mr-1"/>Desfazer</>:<><Icon name="Check" size={14} className="inline mr-1"/>Confirmar recebimento</>}
+                                                                        {hasStoredInstallments&&!supportsPartialPayments?(
+                                                                            <button type="button" onClick={()=>handleToggleParallelInstallment(entry.id,part.id, !partPaid)} className={`text-xs font-bold px-3 py-2 rounded-lg border transition-colors ${partPaid?'text-slate-400 border-slate-700 hover:text-red-300 hover:border-red-500/30':'text-emerald-300 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20'}`}>
+                                                                                {partPaid?<><Icon name="Undo2" size={14} className="inline mr-1"/>Desfazer</>:<><Icon name="Check" size={14} className="inline mr-1"/>Confirmar recebimento</>}
                                                                             </button>
-                                                                        ):<span className="text-xs font-semibold text-emerald-300 px-2">Recebida</span>}
+                                                                        ):partPaid?<span className="text-xs font-semibold text-emerald-300 px-2">Quitada</span>:null}
                                                                     </div>
                                                                 );
                                                             })}
@@ -1066,6 +1127,24 @@ function Manager() {
                                                             <Button variant="outline" className="mt-3 w-full" onClick={()=>handleCompleteParallelRevenue(entry.id)}>
                                                                 <Icon name="CheckCheck" size={16} /> Concluir recebimento de todas as parcelas
                                                             </Button>
+                                                        )}
+                                                        {!completed&&(
+                                                            <form onSubmit={event=>handleRecordParallelPayment(event,entry)} className="mt-4 rounded-xl border border-slate-700 bg-slate-950/50 p-3 space-y-3">
+                                                                <div>
+                                                                    <p className="text-sm font-bold text-slate-200">Registrar parcela, adiantamento ou pagamento parcial</p>
+                                                                    <p className="text-xs text-slate-500 mt-1">{parallelPaymentDrafts[entry.id]?.allocationMode==='even'?'O valor será distribuído igualmente entre as parcelas que ainda têm saldo.':'O valor quita primeiro o vencimento mais próximo; o excedente antecipa as seguintes.'}</p>
+                                                                </div>
+                                                                <Input label="Valor recebido agora (R$)" type="number" min="0.01" max={summary.pending.toFixed(2)} step="0.01" value={parallelPaymentDrafts[entry.id]?.amount??''} onChange={event=>setParallelPaymentDrafts(current=>({...current,[entry.id]:{...(current[entry.id]||{}),amount:event.target.value}}))} placeholder="0,00" required />
+                                                                {summary.installments.filter(part=>Number(part.amount||0)-getParallelInstallmentReceived(part)>0.005).length>1&&(
+                                                                    <Select label="Como abater o pagamento" value={parallelPaymentDrafts[entry.id]?.allocationMode||'nearest'} onChange={event=>setParallelPaymentDrafts(current=>({...current,[entry.id]:{...(current[entry.id]||{}),allocationMode:event.target.value}}))}>
+                                                                        <option value="nearest">Parcela com vencimento mais próximo</option>
+                                                                        <option value="even">Distribuir igualmente entre parcelas abertas</option>
+                                                                    </Select>
+                                                                )}
+                                                                <Button type="submit" className="w-full" disabled={isLoading}>
+                                                                    <Icon name="CircleDollarSign" size={16} /> Registrar recebimento
+                                                                </Button>
+                                                            </form>
                                                         )}
                                                     </div>
                                                 );
