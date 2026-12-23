@@ -28,6 +28,24 @@ function edit(state,{action,id,item}) {
     case 'removeInitial':state.initial=state.initial.filter(c=>c.cor!==id);break;
     case 'deleteSpool':state.filaments=state.filaments.filter(f=>f.id!==id);break;
     case 'deleteExpense':state.expenses=state.expenses.filter(e=>e.id!==id);break;
+    case 'parallelRevenue': {
+      const description=typeof item?.description==='string'?item.description.trim():'';
+      const amount=Number(item?.amount);
+      const date=new Date(item?.date);
+      check(description && description.length<=120 && !/[\x00-\x1f]/.test(description),'Confira a descrição.');
+      check(Number.isFinite(amount) && amount>0,'Informe um valor recebido maior que zero.');
+      check(Number.isFinite(date.getTime()),'Informe uma data válida.');
+      state.parallelRevenues ||= [];
+      state.parallelRevenues.unshift({...stamp,description,amount,date:date.toISOString()});
+      break;
+    }
+    case 'deleteParallelRevenue': {
+      state.parallelRevenues ||= [];
+      const count=state.parallelRevenues.length;
+      state.parallelRevenues=state.parallelRevenues.filter(entry=>entry.id!==id);
+      check(state.parallelRevenues.length<count,'Lançamento de faturamento não encontrado.');
+      break;
+    }
     case 'deleteOrder':state.orders=state.orders.filter(o=>o.id!==id);break;
     case 'newOrder':check(item.client.trim() && Number.isFinite(item.price) && item.price>=0);state.orders.unshift({...item,...stamp,status:'pending_budget'});break;
     case 'status':check(order && ['pending_budget','pending_approval','pending_payment','paid','packing','shipping','delivered'].includes(item.status));order.status=item.status;if(item.paymentLink!==undefined) order.paymentLink=item.paymentLink;break;

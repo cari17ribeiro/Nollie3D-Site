@@ -215,6 +215,10 @@ const EXPENSE_CATEGORIES = [
 ];
 
 const FILAMENT_MATERIALS = ["PLA", "ABS", "PETG", "TPU", "Resina", "Outro"];
+const localDateInputValue = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 
 export default function App() {
 
@@ -225,7 +229,7 @@ function Manager() {
     const [state,setState] = useState(null);
     const [failure,setFailure] = useState('');
     const [offline,setOffline] = useState(false);
-    const {orders=[],expenses=[],filaments=[],initial=[],colors=[]} = state || {};
+    const {orders=[],expenses=[],filaments=[],initial=[],colors=[],parallelRevenues=[]} = state || {};
     async function save(action,id,item) {
         setIsLoading(true);
         try {
@@ -296,6 +300,7 @@ function Manager() {
         description: '', amount: '', category: EXPENSE_CATEGORIES[0],
         label:'', filamentMaterial: 'PLA', filamentWeightKg: '1', filamentColor: '#10b981'
     });
+    const [newParallelRevenue, setNewParallelRevenue] = useState({description:'',amount:'',date:localDateInputValue()});
     useEffect(() => {
         if (view === 'analytics') setTimeout(() => setChartMounted(true), 100);
         else setChartMounted(false);
@@ -421,12 +426,28 @@ function Manager() {
             if(spool) setView('stock');
         }
     };
+    const handleAddParallelRevenue = async e => {
+        e.preventDefault();
+        const description=newParallelRevenue.description.trim();
+        const amount=Number(newParallelRevenue.amount);
+        if(!description || description.length>120 || !Number.isFinite(amount) || amount<=0 || !newParallelRevenue.date) {
+            alert('Confira a descrição, a data e o valor recebido.');
+            return;
+        }
+        const date=new Date(`${newParallelRevenue.date}T12:00:00`).toISOString();
+        if(await save('parallelRevenue',null,{description,amount,date})) {
+            setNewParallelRevenue({description:'',amount:'',date:localDateInputValue()});
+        }
+    };
+    const handleDeleteParallelRevenue = id => window.confirm('Apagar este faturamento paralelo?') && save('deleteParallelRevenue',id);
     const openSpoolHistory = (filament) => {
         setSelectedSpoolForHistory(filament);
         setHistoryModalOpen(true);
     };
 
-    const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
+    const parallelRevenueEntries = parallelRevenues.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const parallelRevenue = parallelRevenueEntries.reduce((total,entry)=>total+Number(entry.amount||0),0);
+    const revenue = orders.filter(o => ['paid','packing','shipping','delivered'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0) + parallelRevenue;
     const pendingRevenue = orders.filter(o => ['pending_budget','pending_approval','pending_payment'].includes(o.status)).reduce((a, b) => a + parseFloat(b.price || 0), 0);
     const cost = expenses.reduce((a, b) => a + parseFloat(b.amount || 0), 0);
     const profit = revenue - cost;
@@ -479,6 +500,7 @@ function Manager() {
                         { id: 'kanban', icon: 'LayoutGrid', label: 'Pedidos' },
                         { id: 'stock', icon: 'Database', label: 'Estoque' },
                         { id: 'calculator', icon: 'Calculator', label: 'Calculadora de preço' },
+                        { id: 'parallel-revenue', icon: 'CircleDollarSign', label: 'Faturamento paralelo' },
                         { id: 'expenses', icon: 'TrendingDown', label: 'Despesas' },
                         { id: 'partners', icon: 'Handshake', label: 'Parcerias' },
                         ...(state.admin?[{id:'team',icon:'Users',label:'Equipe'}]:[]),
@@ -535,15 +557,20 @@ function Manager() {
                                     <h2 className="text-3xl font-black text-white tracking-tight mb-1">Visão Geral</h2>
                                     <p className="text-slate-400 font-medium">Acompanhe as métricas e a saúde da sua operação.</p>
                                 </div>
-                                <Button onClick={() => setView('new-order')} className="shadow-emerald-500/20 whitespace-nowrap hidden sm:flex">
-                                    <Icon name="Plus" size={18} /> Novo Pedido
-                                </Button>
+                                <div className="flex flex-wrap gap-3">
+                                    <Button variant="outline" onClick={() => setView('parallel-revenue')} className="whitespace-nowrap">
+                                        <Icon name="CircleDollarSign" size={18} /> Faturamento avulso
+                                    </Button>
+                                    <Button onClick={() => setView('new-order')} className="shadow-emerald-500/20 whitespace-nowrap hidden sm:flex">
+                                        <Icon name="Plus" size={18} /> Novo Pedido
+                                    </Button>
+                                </div>
                             </div>
 
                             {/* Metrics Cards */}
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                                 {[
-                                    { title: 'Receita (Paga)', value: revenue, icon: 'TrendingUp', color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', from: 'from-emerald-500/5' },
+                                    { title: 'Receita recebida', value: revenue, icon: 'TrendingUp', color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', from: 'from-emerald-500/5' },
                                     { title: 'Despesas', value: cost, icon: 'TrendingDown', color: 'text-red-400', bg: 'bg-red-500/10', border: 'border-red-500/20', from: 'from-red-500/5' },
                                     { title: 'Lucro Líquido', value: profit, icon: 'DollarSign', color: profit < 0 ? 'text-red-400' : 'text-blue-400', bg: profit < 0 ? 'bg-red-500/10' : 'bg-blue-500/10', border: profit < 0 ? 'border-red-500/20' : 'border-blue-500/20', from: profit < 0 ? 'from-red-500/5' : 'from-blue-500/5' },
                                     { title: 'A Receber', value: pendingRevenue, icon: 'Clock', color: 'text-yellow-400', bg: 'bg-yellow-500/10', border: 'border-yellow-500/20', from: 'from-yellow-500/5' }
@@ -848,6 +875,85 @@ function Manager() {
                                             </Button>
                                         </div>
                                     </form>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- PARALLEL REVENUE VIEW --- */}
+                    {view === 'parallel-revenue' && (
+                        <div className="max-w-6xl mx-auto w-full animate-fade-in">
+                            <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                                <div>
+                                    <h2 className="text-3xl font-black text-white tracking-tight mb-1">Faturamento paralelo</h2>
+                                    <p className="text-slate-400 font-medium">Registre valores recebidos fora dos pedidos acompanhados neste painel.</p>
+                                </div>
+                                <div className="bg-emerald-500/10 px-5 py-3 rounded-2xl border border-emerald-500/20">
+                                    <span className="text-xs text-emerald-300/70 uppercase font-bold tracking-wider block">Total registrado</span>
+                                    <span className="text-2xl font-black text-emerald-400">R$ {parallelRevenue.toFixed(2)}</span>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                <div className="lg:col-span-1">
+                                    <div className="bg-slate-900/60 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white/5 shadow-2xl relative overflow-hidden">
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-[60px]"></div>
+                                        <h3 className="font-bold text-white mb-2 flex items-center gap-3 text-lg relative z-10">
+                                            <span className="w-10 h-10 bg-emerald-500/15 rounded-xl flex items-center justify-center border border-emerald-500/20">
+                                                <Icon name="CircleDollarSign" className="text-emerald-400" size={20} />
+                                            </span>
+                                            Novo recebimento
+                                        </h3>
+                                        <p className="text-sm text-slate-400 mb-6 relative z-10">Ex.: venda na orla, serviço por fora ou outro trabalho que não virou pedido no painel.</p>
+
+                                        <form onSubmit={handleAddParallelRevenue} className="space-y-4 relative z-10">
+                                            <Input label="Origem ou descrição" value={newParallelRevenue.description} onChange={e=>setNewParallelRevenue({...newParallelRevenue,description:e.target.value})} placeholder="Ex.: venda na orla" maxLength={120} required />
+                                            <Input label="Valor recebido (R$)" type="number" min="0.01" step="0.01" value={newParallelRevenue.amount} onChange={e=>setNewParallelRevenue({...newParallelRevenue,amount:e.target.value})} placeholder="0,00" required />
+                                            <Input label="Data do recebimento" type="date" value={newParallelRevenue.date} onChange={e=>setNewParallelRevenue({...newParallelRevenue,date:e.target.value})} required />
+                                            <div className="bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                                                O valor soma à receita e ao lucro do dashboard. Se houve custo, lance-o uma vez em <span className="text-red-300 font-semibold">Despesas</span>.
+                                            </div>
+                                            <Button type="submit" className="w-full py-4" disabled={isLoading}>
+                                                <Icon name="Plus" size={18} /> Registrar faturamento
+                                            </Button>
+                                        </form>
+                                    </div>
+                                </div>
+
+                                <div className="lg:col-span-2">
+                                    <div className="bg-slate-900/60 backdrop-blur-xl rounded-3xl border border-white/5 shadow-2xl overflow-hidden min-h-[420px]">
+                                        <div className="p-6 border-b border-slate-800 bg-slate-800/30 flex items-center justify-between gap-4">
+                                            <div>
+                                                <h3 className="font-bold text-white text-lg">Histórico de recebimentos</h3>
+                                                <p className="text-xs text-slate-400 mt-1">{parallelRevenueEntries.length} lançamento{parallelRevenueEntries.length===1?'':'s'} sem pedido vinculado</p>
+                                            </div>
+                                            <Icon name="ReceiptText" className="text-emerald-400" size={22} />
+                                        </div>
+                                        <div className="p-4 sm:p-6 space-y-3">
+                                            {parallelRevenueEntries.length===0&&(
+                                                <div className="min-h-[300px] flex flex-col items-center justify-center text-slate-500 text-center px-6">
+                                                    <Icon name="WalletCards" size={48} className="mb-4 text-slate-600" />
+                                                    <p className="text-base font-semibold text-slate-300">Ainda não há faturamentos paralelos.</p>
+                                                    <p className="text-sm mt-1">Os lançamentos aparecem aqui e entram no lucro do dashboard.</p>
+                                                </div>
+                                            )}
+                                            {parallelRevenueEntries.map(entry=>(
+                                                <div key={entry.id} className="bg-slate-800/40 border border-slate-700/50 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-4 hover:bg-slate-700/40 transition-all group">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><Icon name="ArrowDownLeft" size={18} /></div>
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-slate-100 truncate">{entry.description}</p>
+                                                            <p className="text-xs text-slate-500 mt-1">{new Date(entry.date).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'})} • Fora dos pedidos</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-3 sm:gap-5 shrink-0">
+                                                        <span className="font-black text-emerald-400">+ R$ {Number(entry.amount||0).toFixed(2)}</span>
+                                                        <button onClick={()=>handleDeleteParallelRevenue(entry.id)} aria-label={`Apagar ${entry.description}`} className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-slate-500 hover:bg-red-500/20 hover:text-red-400 border border-slate-700 hover:border-red-500/30 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Icon name="Trash2" size={16} /></button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
