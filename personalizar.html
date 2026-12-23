@@ -223,6 +223,10 @@
                 text-align: center;
             }
             .mesh-status[data-state="error"] { background: #FFF0E8; color: #9F3D20; }
+            #detailCheck { margin:8px 0; padding:10px 12px; color:#155e58; background:#e6f5f2; border-radius:10px; font-size:12px; line-height:1.5; }
+            #detailCheck[data-blocked] { background:#fff0df; color:#873314; }
+            #detailCheck strong { display:block; font-size:13px; }
+            #detailCheck button { cursor:pointer; margin-top:7px; padding:7px 12px; background:#19645e; color:white; border:0; border-radius:8px; font:inherit; font-weight:bold; }
 
             .option-group {
                 margin-top: 12px;
@@ -1402,6 +1406,11 @@ body.has-keychain-art #canvas-container {
                 </div>
             </div>
 
+            <div id="detailCheck" hidden role="status">
+                <strong id="detailTitle"></strong>
+                <span id="detailText"></span>
+                <button id="detailFit" type="button" hidden></button>
+            </div>
             <div id="flatOptions" class="option-group" hidden>
                 <label class="field-label" for="flatCut">Fundo da imagem</label>
                 <select id="flatCut" aria-describedby="flatCutHint">
@@ -1428,7 +1437,7 @@ body.has-keychain-art #canvas-container {
                 <div id="flatSequence" aria-live="polite"></div>
                 <label class="field-label" for="flatProfile">Arquivo para sua impressora</label>
                 <select id="flatProfile" aria-describedby="flatProfileHint">
-                    <option value="ender" selected>Ender-3 V3 SE · 0,4 mm · manual</option>
+                    <option value="ender" selected>Ender-3 V3 SE · bico automático · manual</option>
                     <option value="generic">Outra impressora · só modelo</option>
                 </select>
                 <p class="field-note" id="flatProfileHint" aria-live="polite"></p>
@@ -5488,17 +5497,183 @@ body.has-keychain-art #canvas-container {
                 return masks;
             }
 
+            // Teste de cobertura em cópia dos mesmos contornos da prévia. Uma cor
+            // precisa comportar o centro de uma linha e alcançar sua borda.
+            // A análise nunca escreve nas máscaras ou na malha de produção.
+            function assessArtwork(width, height, flat, solid) {
+                const size = Number(document.getElementById('sizeInput').value);
+                const disconnected = cachedSmoothBase.length !== 1 ||
+                    (!solid && cachedSmoothRelief.length !== 1);
+                if (disconnected) return {size, blocked:true, disconnected:true, nozzle:0.4};
+                const maskSet = flat ? flatMasks(flatArt) : null;
+                const key = maskSet || cachedSmoothRelief;
+                const pitchPerMm=1/Math.max(cachedObjPxWidth,cachedObjPxHeight);
+                function atSize(metrics){
+                    const fine=size<metrics.regularMin;
+                    const blocked=size<metrics.fineMin;
+                    return {size,nozzle:fine?0.2:0.4,blocked,
+                        suggested:blocked && metrics.fineMin<=100 ? metrics.fineMin : 0,
+                        area:metrics.unitArea*size*size,edgeLength:metrics.unitEdge*size};
+                }
+                if (previousFit?.key === key && previousFit.solid === solid)
+                    return atSize(previousFit);
+                const factor = Math.min(8,Math.max(2,Math.floor(1600/Math.max(width,height))));
+                const w = width*factor+4, h = height*factor+4;
+                const canvas = document.createElement('canvas');
+                canvas.width=w; canvas.height=h;
+                const ctx=canvas.getContext('2d',{willReadFrequently:true});
+                ctx.setTransform(factor,0,0,factor,2,2);
+                function paint(polygons, color) {
+                    ctx.fillStyle=color;
+                    ctx.beginPath();
+                    for (const polygon of polygons) for (const loop of [polygon.outer,...polygon.holes]) {
+                        ctx.moveTo(...loop[0]);
+                        for(let j=1;j<loop.length;j++) ctx.lineTo(...loop[j]);
+                        ctx.closePath();
+                    }
+                    ctx.fill('evenodd');
+                }
+                const n=w*h, labels=new Uint8Array(n), border=new Uint8Array(n);
+                function assign(polygons,id) {
+                    ctx.clearRect(-2,-2,width+4,height+4);
+                    paint(polygons,'#fff');
+                    const pixels=ctx.getImageData(0,0,w,h).data;
+                    for(let i=0;i<n;i++) if(pixels[i*4+3]>=128 && (id===1 || !solid || labels[i]))labels[i]=id;
+                }
+                if (solid) assign(cachedSmoothBase,1);
+                if (flat) {
+                    for(let i=maskSet.length-1;i>=0;i--) assign(maskSet[i],i+2);
+                } else assign(cachedSmoothRelief,2);
+                const counts=[0,0,0,0,0];
+                let area=0, edges=0;
+                for(let i=0;i<n;i++) if(labels[i]){ counts[labels[i]]++; area++; }
+                for(let i=w;i<n-w;i++){
+                    const c=labels[i];
+                    if(c!==labels[i-1] || c!==labels[i+1] || c!==labels[i-w] || c!==labels[i+w]){
+                        border[i]=1;
+                        if(c) edges++;
+                    }
+                }
+                const depth=chamferDistanceToValue(border,w,h,1);
+                const pitch=pitchPerMm/factor;
+                const distance=new Float32Array(n);
+                function fits(mm) {
+                    const radius=0.2*0.85/(2*mm*pitch);
+                    // Uma linha de outra cor não pode cobrir um traço ausente.
+                    // O centro precisa caber na própria região da arte.
+                    for(let i=0;i<n;i++) distance[i]=labels[i] && depth[i]+0.5>=radius ? 0:1e6;
+                    for(let i=w;i<n-w;i++){
+                        const c=labels[i];
+                        if(!c || !distance[i])continue;
+                        let d=distance[i];
+                        if(labels[i-1]===c)d=Math.min(d,distance[i-1]+1);
+                        if(labels[i-w]===c)d=Math.min(d,distance[i-w]+1);
+                        if(labels[i-w-1]===c)d=Math.min(d,distance[i-w-1]+Math.SQRT2);
+                        if(labels[i-w+1]===c)d=Math.min(d,distance[i-w+1]+Math.SQRT2);
+                        distance[i]=d;
+                    }
+                    for(let i=n-w-1;i>=w;i--){
+                        const c=labels[i];
+                        if(!c || !distance[i])continue;
+                        let d=distance[i];
+                        if(labels[i+1]===c)d=Math.min(d,distance[i+1]+1);
+                        if(labels[i+w]===c)d=Math.min(d,distance[i+w]+1);
+                        if(labels[i+w-1]===c)d=Math.min(d,distance[i+w-1]+Math.SQRT2);
+                        if(labels[i+w+1]===c)d=Math.min(d,distance[i+w+1]+Math.SQRT2);
+                        distance[i]=d;
+                    }
+                    const lost=[0,0,0,0,0];
+                    let missing=0;
+                    for(let i=0;i<n;i++) if(labels[i] && distance[i]>radius+0.35){
+                        lost[labels[i]]++; missing++;
+                    }
+                    // Ignora apenas a incerteza de amostragem nas pontas. Verifica
+                    // também cores minoritárias e traços isolados em áreas grandes.
+                    const risk=Math.max(missing/Math.max(1,area)/0.008,
+                        ...counts.map((v,i)=>v ? lost[i]/v/0.035 : 0));
+                    if(risk>1)return false;
+                    const maxPatch = Math.max(8,area*0.00025);
+                    let biggest=0;
+                    if (missing>maxPatch) {
+                        const stack=[];
+                        for(let i=0;i<n;i++) if(labels[i] && distance[i]>radius+0.35){
+                            stack.push(i);distance[i]=0;let count=0;
+                            while(stack.length){
+                                const j=stack.pop();count++;
+                                for(const k of [j-1,j+1,j-w,j+w,j-w-1,j-w+1,j+w-1,j+w+1]){
+                                    if(labels[k]===labels[i] && distance[k]>radius+0.35){
+                                        stack.push(k);distance[k]=0;
+                                    }
+                                }
+                            }
+                            biggest=Math.max(biggest,count);
+                        }
+                    }
+                    return biggest<=maxPatch;
+                }
+                // Em escala dupla o bico de 0,4 tem a mesma resolução relativa
+                // do de 0,2. Um único limite por arte evita oscilações de pixel.
+                let low=4,high=101;
+                while(area && high-low>1){
+                    const mid=Math.floor((low+high)/2);
+                    if(fits(mid))high=mid;
+                    else low=mid;
+                }
+                previousFit={key,solid,fineMin:high,regularMin:high*2,
+                    unitArea:area*pitch*pitch,unitEdge:edges*pitch};
+                return atSize(previousFit);
+            }
+            let previousFit;
+            function showArtworkFit(fit) {
+                const card=document.getElementById('detailCheck');
+                const preset=document.getElementById('stlOrcaPreset');
+                const fine=fit?.nozzle===0.2;
+                const link=preset.querySelector('a');
+                link.href=fine?'nollie-ender-precisao.json':'nollie-ender-primeira-camada.json';
+                link.textContent=fine?'Baixar perfil para bico de 0,2 mm':'Baixar perfil de primeira camada lenta';
+                preset.querySelector('p').textContent='Ender-3 V3 SE · bico de '+(fine?'0,2':'0,4')+' mm · PLA. No OrcaSlicer, importe o perfil e selecione o processo Nollie antes de fatiar. Confira os suportes e o preenchimento de cada modelo.';
+                card.hidden=!fit;
+                if(!fit)return;
+                card.toggleAttribute('data-blocked',fit.blocked);
+                document.getElementById('detailTitle').textContent=fit.disconnected ? 'O desenho tem partes soltas' :
+                    fit.blocked ? 'Detalhes pequenos demais para '+fit.size+' mm' :
+                    fine ? 'Alta precisão · bico de 0,2 mm' : 'Detalhes compatíveis · bico de 0,4 mm';
+                document.getElementById('detailText').textContent=fit.disconnected ?
+                    (flatActive() ? 'Escolha “Manter fundo” para unir as partes antes de encomendar.' : 'Use uma base contínua para unir as partes antes de encomendar.') :
+                    fit.blocked ? 'Mesmo com o bico de 0,2 mm, alguns traços podem sumir. '+(fit.suggested ? 'Aumente o tamanho para liberar o pedido.' : 'Esta arte precisa de avaliação manual.') :
+                    fine ? 'O preço já inclui o tempo extra para preservar os traços finos.' :
+                    'Mantivemos o desenho da prévia no tamanho escolhido.';
+                const btn=document.getElementById('detailFit');
+                btn.hidden=!fit.suggested;
+                btn.textContent=fit.suggested?'Testar com '+fit.suggested+' mm':'';
+                btn.dataset.size=fit.suggested||'';
+            }
+            document.getElementById('detailFit').addEventListener('click',e=>{
+                const input=document.getElementById('sizeInput');
+                input.value=e.currentTarget.dataset.size;
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+                input.dispatchEvent(new Event('change',{bubbles:true}));
+            });
+            function canOrderModel(){
+                if(!hasModel())return false;
+                if(!isKeychain())return true;
+                const fit=exportGroup.userData.fit;
+                return !!fit && !fit.blocked && fit.size===Number(document.getElementById('sizeInput').value);
+            }
             function refreshFlatSummary() {
                 const colors = flatArt ? flatColors(flatArt) : [];
                 const changes = Math.max(0, colors.length - 1);
                 const label = changes === 1 ? '1 pausa' : changes + ' pausas';
                 const layer = document.getElementById('flatLayer').selectedOptions[0].textContent;
                 const manual = usesManualEnderProfile();
+                const nozzle=exportGroup?.userData?.fit?.nozzle;
+                document.querySelector('#flatProfile option[value="ender"]').textContent='Ender-3 V3 SE · '+
+                    (nozzle ? (nozzle===0.2 ? '0,2 mm' : '0,4 mm') : 'bico automático')+' · manual';
                 document.getElementById('flatSequence').textContent = colors.length === 1
                     ? colors[0].nome + (flatStock.length === 1 ? ' · Única cor em estoque.' : ' · Arte de uma cor.')
                     : colors.length ? colors.map(f => f.nome).join(' → ') : 'Envie uma imagem para escolher as cores.';
                 document.getElementById('flatProfileHint').textContent = manual
-                    ? 'Abra como projeto no OrcaSlicer. Frente a 10–12 mm/s. ' + (changes ? label + ' apenas na primeira camada (' + layer + '). Em cada M600, só retome quando sair a cor nova sem mistura. A torre completa a limpeza antes da peça.' : 'Primeira camada de ' + layer + '.')
+                    ? (nozzle===0.2?'Instale o bico de 0,2 mm antes de imprimir. ':'')+'Abra como projeto no OrcaSlicer. Frente a 10–12 mm/s. ' + (changes ? label + ' apenas na primeira camada (' + layer + '). Em cada M600, só retome quando sair a cor nova sem mistura. A torre completa a limpeza antes da peça.' : 'Primeira camada de ' + layer + '.')
                     : 'Use ' + layer + ' na primeira camada. Configure as trocas no seu fatiador.';
             }
 
@@ -5639,7 +5814,8 @@ body.has-keychain-art #canvas-container {
                 refreshFlatSummary();
                 applyUpdateOnRelease();
             });
-            document.getElementById('flatLayer').addEventListener('change', () => {
+            document.getElementById('flatLayer').addEventListener('change', event => {
+                event.target.dataset.custom=event.target.value;
                 syncFlatControls();
                 applyUpdateOnRelease();
             });
@@ -5882,7 +6058,7 @@ body.has-keychain-art #canvas-container {
                 if (flat) {
                     flatArt.geometry = result;
                     flatArt.shapeKey = shapeKey;
-                    exportGroup.userData.flat = {parts, thickness, layer, colors:flatColors(flatArt)};
+                    exportGroup.userData.flat = {parts, thickness, layer, nozzle:exportGroup.userData.fit.nozzle, colors:flatColors(flatArt)};
                     currentReliefMaterial = null;
                 }
                 parts.forEach(({positions, indices}, i) => {
@@ -5925,12 +6101,20 @@ body.has-keychain-art #canvas-container {
                 });
             }
 
-            function flatEnderProfile(colors, layer) {
+            function flatEnderProfile(colors, layer, nozzle=0.4) {
                 const profile = JSON.parse(document.getElementById('manualPreset').textContent);
+                const fine=nozzle===0.2;
+                if(fine){
+                    if(layer>0.12)throw Error('Use uma primeira camada de até 0,12 mm com o bico de 0,2 mm.');
+                    profile.printer_variant='0.2';
+                    profile.printer_settings_id='Creality Ender-3 V3 SE 0.2 nozzle';
+                    profile.print_settings_id='0.12mm Fine @Creality Ender3V3SE 0.2';
+                }
                 const settings = {
                     initial_layer_print_height: String(layer),
                     layer_height: '0.2',
                     enable_prime_tower: '1',
+                    prime_tower_width: fine?'72':'60',
                     flush_into_infill: '0',
                     flush_into_objects: '0',
                     flush_into_support: '0',
@@ -5942,7 +6126,15 @@ body.has-keychain-art #canvas-container {
                     top_surface_pattern: 'hilbertcurve',
                     wall_generator: 'arachne',
                     wall_transition_angle: '55',
-                    initial_layer_line_width: '0.32',
+                    initial_layer_line_width: fine?'0.22':'0.32',
+                    bottom_surface_density: '100%',
+                    gap_fill_target: 'everywhere',
+                    filter_out_gap_fill:'0',
+                    seam_gap:'0%',
+                    precise_outer_wall:'0',
+                    top_bottom_infill_wall_overlap:'25%',
+                    resolution:'0.006',
+                    min_feature_size:'15%',
                     initial_layer_speed: ['10'],
                     initial_layer_infill_speed: ['12'],
                     initial_layer_acceleration: ['250'],
@@ -5953,6 +6145,12 @@ body.has-keychain-art #canvas-container {
                     bottom_shell_layers: '3',
                     ironing_type: 'no ironing'
                 };
+                if(fine) Object.assign(settings,{
+                    layer_height:'0.12',line_width:'0.22',outer_wall_line_width:'0.21',inner_wall_line_width:'0.22',
+                    internal_solid_infill_line_width:'0.22',sparse_infill_line_width:'0.23',top_surface_line_width:'0.2',
+                    outer_wall_speed:['22'],inner_wall_speed:['36'],internal_solid_infill_speed:['30'],
+                    sparse_infill_speed:['45'],top_surface_speed:['13'],gap_infill_speed:['15'],bridge_speed:['18']
+                });
                 Object.assign(profile, settings);
                 // One physical nozzle. Only filament-dependent vectors grow with the palette.
                 for (const key of ['filament_map', 'filament_type', 'filament_diameter', 'filament_density',
@@ -5975,6 +6173,10 @@ body.has-keychain-art #canvas-container {
                     purge_in_prime_tower: '1',
                     change_filament_gcode: '{if layer_num == 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}'
                 };
+                if(fine){
+                    Object.assign(manualChange,{nozzle_diameter:['0.2'],min_layer_height:['0.06'],max_layer_height:['0.14']});
+                    profile.filament_max_volumetric_speed=colors.map(()=>'2');
+                }
                 Object.assign(profile, manualChange);
                 // Matriz em mm³, na ordem de impressão. Um único bico, mesmo com 4 cores.
                 const brightness = hex => 0.213 * parseInt(hex.slice(1,3),16) +
@@ -5986,11 +6188,11 @@ body.has-keychain-art #canvas-container {
                     return delta > 120 ? '480' : delta > 15 ? '360' : '240';
                 }));
                 profile.flush_volumes_vector = colors.flatMap(() => ['140', '140']);
-                profile.wipe_tower_x = ['12'];
-                profile.wipe_tower_y = ['85'];
+                profile.wipe_tower_x = ['8'];
+                profile.wipe_tower_y = ['14'];
                 // Orca restores local defaults unless the project declares its overrides.
                 profile.different_settings_to_system = [
-                    Object.keys(settings).join(';'), ...colors.map(() => ''),
+                    Object.keys(settings).join(';'), ...colors.map(() => fine?'filament_max_volumetric_speed':''),
                     Object.keys(manualChange).join(';')
                 ];
                 return profile;
@@ -6014,11 +6216,22 @@ body.has-keychain-art #canvas-container {
                     return `<object id="${i+2}" type="model" pid="1" pindex="${i}" name="${names[i]}"><mesh><vertices>${vertices.join('')}</vertices><triangles>${triangles.join('')}</triangles></mesh></object>`;
                 });
                 const entries = [];
-                const position = manual ? ' transform="1 0 0 0 1 0 0 0 1 110 110 0"' : '';
+                // Centraliza pela extensão real, incluindo a argola. Reserva a
+                // esquerda para a torre, que cresce com purgas e camadas finas.
+                let position='';
+                if(manual){
+                    let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+                    for(const {positions:p} of parts) for(let i=0;i<p.length;i+=3){
+                        left=Math.min(left,-p[i]);right=Math.max(right,-p[i]);
+                        bottom=Math.min(bottom,p[i+1]);top=Math.max(top,p[i+1]);
+                    }
+                    const x=colors.length===1?110:Math.min(157,214-(right-left)/2);
+                    position=' transform="1 0 0 0 1 0 0 0 1 '+(x-(left+right)/2)+' '+(110-(bottom+top)/2)+' 0"';
+                }
                 const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
                 const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="Chaveiro de frente lisa"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
                 if (manual) {
-                    const profile = flatEnderProfile(colors, layer);
+                    const profile = flatEnderProfile(colors, layer, flat.nozzle);
                     entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
                     const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
                     entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?>
@@ -6073,7 +6286,8 @@ body.has-keychain-art #canvas-container {
                 if (!flatActive()) return stem + '.stl';
                 const count = flatArt?.slots.length;
                 const suffix = count ? '_' + count + (count === 1 ? '-cor' : '-cores') : '';
-                return stem + suffix + (usesManualEnderProfile() ? '_Ender3V3SE_M600-manual.3mf' : '_geometria.3mf');
+                const nozzle=exportGroup?.userData.flat?.nozzle===0.2 ? '0.2' : '0.4';
+                return stem + suffix + (usesManualEnderProfile() ? '_Ender3V3SE_bico-'+nozzle+'_M600-manual.3mf' : '_geometria.3mf');
             }
 
             function hasRequiredStlNames() {
@@ -7953,6 +8167,19 @@ body.has-keychain-art #canvas-container {
                 currentBaseMaterial = baseMaterial;
 
                 const flat = flatActive();
+                const fit=assessArtwork(width,height,flat,createBase);
+                exportGroup.userData.fit=fit;
+                if (flat) {
+                    const layer=document.getElementById('flatLayer');
+                    const fine=fit.nozzle===0.2;
+                    const many=flatArt.slots.length>2;
+                    for(const option of layer.options){
+                        const v=Number(option.value);
+                        option.disabled=(fine && v>0.12) || (many && v<(fine?0.12:0.16));
+                    }
+                    layer.value=layer.dataset.custom|| (fine?'0.12':'0.20');
+                    if(!layer.selectedOptions[0] || layer.selectedOptions[0].disabled)layer.value=fine?'0.12':'0.20';
+                }
                 if (flat && cachedSmoothBase.length && solidKernel) {
                     try {
                         addKeychainGeometry(width, height, scale, baseHeight);
@@ -9097,7 +9324,7 @@ body.has-keychain-art #canvas-container {
             }
 
             function getCurrentOrderTotal() {
-                if (!hasModel()) return 0;
+                if (!canOrderModel()) return 0;
                 const qty = Math.max(1, parseInt(document.getElementById('orderQtyInput')?.value, 10) || 1);
                 const isNfc = productMode !== 'lipbalm' && !!document.getElementById('nfcToggle')?.checked;
                 return calculateMultiUnitPrice(qty, lastUnitSellPrice, isNfc, lastLaborSellPrice).totalPrice;
@@ -9312,6 +9539,19 @@ body.has-keychain-art #canvas-container {
             const fmtBRL = currencyBRL.format;
 
             function refreshBudget() {
+                const fit=isKeychain() && hasModel() ? exportGroup.userData.fit : null;
+                showArtworkFit(fit);
+                if (fit && !canOrderModel()) {
+                    lastUnitSellPrice=lastLaborSellPrice=0;
+                    document.getElementById('orderNowBtn').disabled=true;
+                    document.getElementById('downloadBtn').disabled=false;
+                    document.getElementById('orderPriceValue').textContent=fit.disconnected?'Partes soltas':'Ajuste o tamanho';
+                    document.getElementById('budgetUnitPriceQty').textContent='—';
+                    document.getElementById('budgetPrintTime').textContent='—';
+                    document.getElementById('budgetDiscount').textContent='—';
+                    document.getElementById('laborNote').textContent=document.getElementById('detailText').textContent;
+                    return;
+                }
                 if (!hasModel()) {
                     const failed = document.getElementById('meshState').dataset.state === 'error';
                     const adjustHole = failed && isKeychain() && wantsHole() && document.getElementById('holeHint').hasAttribute('data-error');
@@ -9365,7 +9605,19 @@ body.has-keychain-art #canvas-container {
 
                 // Tempo estimado de impressão, com piso mínimo por peça (aquecimento,
                 // nivelamento, purga e deslocamentos independem do tamanho da peça).
-                const printTimeHours = Math.max(MIN_PRINT_TIME_HOURS, totalVolumeCm3 / PRINT_RATE_CM3_PER_HOUR + colorChanges * 0.15);
+                const standardTime = Math.max(MIN_PRINT_TIME_HOURS, totalVolumeCm3 / PRINT_RATE_CM3_PER_HOUR + colorChanges * 0.15);
+                // O tempo da frente depende da área, do comprimento das bordas e
+                // da torre. Custo operacional por unidade, sem duplicar o preparo.
+                const fine=fit?.nozzle===0.2;
+                const layer=exportGroup?.userData.flat?.layer || 0.2;
+                const faceMinutes=fit && flatActive() ? fit.area/(60*10*(fine?0.22:0.32))
+                    + fit.edgeLength/330 + colorChanges*(fine?27:11)*(fine?0.12:0.2)/layer : 0;
+                const bodyHours=totalVolumeCm3/PRINT_RATE_CM3_PER_HOUR;
+                const normalHours=fit ? Math.max(standardTime,bodyHours+faceMinutes/60) : standardTime;
+                // Ender 0,2 mm, camadas de 0,12. Referências no Orca com NFC:
+                // 51 mm ≈ 110 min, 70 mm ≈ 165 min, 84 mm ≈ 216 min.
+                const fineHours=flatActive() ? bodyHours*2.25+faceMinutes/60+0.45 : bodyHours*3+colorChanges*0.15;
+                const printTimeHours=fine ? Math.max(standardTime*2.5,fineHours) : normalHours;
 
                 // Energia elétrica consumida durante a impressão.
                 const energyCost = printTimeHours * PRINTER_POWER_KW * ENERGY_PRICE_PER_KWH;
@@ -9387,7 +9639,10 @@ body.has-keychain-art #canvas-container {
                 // próprio material, energia, desgaste e etiqueta com margem 3x.
                 const totalCost = perUnitCost + LABOR_PACKAGING_COST;
                 // Fecha o preço da peça em centavos antes de multiplicar a quantidade.
-                const minimumCostPrice = Math.max(MINIMUM_UNIT_CHARGE, Math.ceil(perUnitCost * COST_MULTIPLIER_FLOOR * 100) / 100);
+                const extraTimeCost = fine ? (printTimeHours-standardTime) *
+                    (PRINTER_POWER_KW*ENERGY_PRICE_PER_KWH+PRINTER_DEPRECIATION_PER_HOUR) : 0;
+                const minimumCostPrice = Math.ceil(Math.max(MINIMUM_UNIT_CHARGE+extraTimeCost*COST_MULTIPLIER_FLOOR,
+                    perUnitCost*COST_MULTIPLIER_FLOOR)*100)/100;
                 const productSellPrice = minimumCostPrice;
                 lastUnitMinimumPrice = minimumCostPrice;
                 const laborSellPrice = LABOR_PACKAGING_COST;
@@ -9466,7 +9721,7 @@ body.has-keychain-art #canvas-container {
 
                 let qty = parseInt(qtyInput.value, 10);
                 if (isNaN(qty) || qty < 1) qty = 1;
-                if (!hasModel()) return;
+                if (!canOrderModel()) return;
 
                 const wholesaleMsgEl = document.getElementById('wholesaleMsg');
                 if (qty > MAX_ORDER_QUANTITY) {
@@ -10262,7 +10517,7 @@ body.has-keychain-art #canvas-container {
             document.getElementById('showBudget').addEventListener('click', () => {
                 setMobileNavOpen(false);
                 setOptionsPanelCollapsed(false);
-                document.getElementById('orderQtyInput').scrollIntoView({block:'center'});
+                document.getElementById(exportGroup?.userData.fit?.blocked?'detailCheck':'orderQtyInput').scrollIntoView({block:'center'});
             });
 
             // ======================================================================
@@ -10482,6 +10737,7 @@ body.has-keychain-art #canvas-container {
                             ? `Cor do produto: ${corBase || 'a confirmar'}`
                             : `Cor da base: ${corBase || 'a confirmar'}`,
                     ];
+                    if (isKeychain()) linhas.push('Bico indicado: '+ (exportGroup.userData.fit.nozzle===0.2?'0,2':'0,4')+' mm');
                     if (flatPalette && catalogStatus) linhas.push('Cores da prévia sujeitas a confirmação.');
                     if (flatPalette) linhas.push('Cores da frente em ordem: ' + flatPalette.map(f => f.nome).join(' → '));
                     else if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
@@ -10522,6 +10778,7 @@ body.has-keychain-art #canvas-container {
 
                 orderNowBtn.addEventListener('click', (event) => {
                     event.preventDefault();
+                    if (!canOrderModel()) return;
                     if (!exportGroup || exportGroup.children.length === 0) {
                         alert('Gere seu modelo primeiro para poder encomendar.');
                         return;
@@ -10531,6 +10788,7 @@ body.has-keychain-art #canvas-container {
                 });
 
                 downloadOrderStlBtn.addEventListener('click', () => {
+                    if (!canOrderModel()) return;
                     if (!baixarStlDoPedido()) return;
                     stlBaixado = true;
                     orderStlStatus.style.display = 'block';
@@ -10546,7 +10804,7 @@ body.has-keychain-art #canvas-container {
                 });
 
                 sendOrderWhatsAppBtn.addEventListener('click', () => {
-                    if (!stlBaixado || !orderStlWarningRead.checked) return;
+                    if (!canOrderModel() || !stlBaixado || !orderStlWarningRead.checked) return;
                     const mensagem = montarMensagemPedido();
                     window.location.href = 'https://api.whatsapp.com/send?phone=5513997372464&text=' + encodeURIComponent(mensagem);
                 });
