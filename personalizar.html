@@ -3903,7 +3903,9 @@ body.has-keychain-art #canvas-container {
                     animationFrameId = requestAnimationFrame(animate);
                 }
             }
+            let wheelDelta = 0;
             function createOrbitControls() {
+                wheelDelta = 0;
                 const c = new OrbitControls(camera, renderer.domElement);
                 c.addEventListener('change', requestRender);
                 c.addEventListener('start', hideMascotTooltip);
@@ -3918,6 +3920,32 @@ body.has-keychain-art #canvas-container {
                 return c;
             }
             let controls = createOrbitControls();
+
+            // O OrbitControls r160 divide o deslocamento pela escala de tela
+            // truncada, que pode ser zero. Trate só a roda, sem alterar a pinça.
+            renderer.domElement.addEventListener('wheel', event => {
+                event.stopImmediatePropagation();
+                if (!controls.enabled || !controls.enableZoom || coinEnabled) return;
+                event.preventDefault();
+                const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 :
+                    event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 120 : 1;
+                const delta = event.deltaY * unit;
+                if (!Number.isFinite(delta) || !delta) return;
+                // Agrupa eventos de touchpad e limita picos antes de desenhar.
+                wheelDelta += THREE.MathUtils.clamp(delta, -120, 120);
+                hideMascotTooltip();
+                requestRender();
+            }, { capture: true, passive: false });
+
+            function applyWheelZoom() {
+                const delta = THREE.MathUtils.clamp(wheelDelta, -240, 240);
+                wheelDelta = 0;
+                if (!controls.enabled || !controls.enableZoom || coinEnabled) return;
+                const offset = camera.position.sub(controls.target);
+                const distance = offset.length() * Math.exp(delta * 0.00032);
+                offset.setLength(THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance));
+                camera.position.add(controls.target);
+            }
 
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
             scene.add(ambientLight);
@@ -10293,6 +10321,7 @@ body.has-keychain-art #canvas-container {
                 // moeda não foi removida da cena, ela nunca deve ficar visível.
                 if (!coinEnabled && coinSphereMesh) removeCoinSphere();
 
+                if (wheelDelta) applyWheelZoom();
                 controls.update();
 
                 if (coinEnabled && lockedCameraState) {
@@ -10321,6 +10350,7 @@ body.has-keychain-art #canvas-container {
 
             renderer.domElement.addEventListener('webglcontextrestored', requestRender);
             document.addEventListener('visibilitychange', () => {
+                if (document.hidden) wheelDelta = 0;
                 if (document.hidden && animationFrameId !== null) {
                     cancelAnimationFrame(animationFrameId);
                     animationFrameId = null;
