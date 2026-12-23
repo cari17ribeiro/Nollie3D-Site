@@ -1,0 +1,17 @@
+{
+    "type": "process",
+    "name": "Nollie - Primeira camada lenta - 0.20 mm",
+    "print_settings_id": "Nollie - Primeira camada lenta - 0.20 mm",
+    "from": "User",
+    "version": "2.5.4.0",
+    "inherits": "0.20mm Standard @Creality Ender3V3SE 0.4",
+    "compatible_printers": ["Creality Ender-3 V3 SE 0.4 nozzle"],
+    "initial_layer_print_height": "0.2",
+    "initial_layer_speed": ["10"],
+    "initial_layer_infill_speed": ["12"],
+    "initial_layer_acceleration": ["250"],
+    "initial_layer_travel_speed": ["35%"],
+    "initial_layer_travel_acceleration": ["40%"],
+    "bottom_surface_pattern": "rectilinear",
+    "seam_position": "nearest"
+}

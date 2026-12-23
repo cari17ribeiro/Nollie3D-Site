@@ -1321,7 +1321,7 @@ body.has-keychain-art #canvas-container {
                 <a class="generator-tab" href="#chaveiros-lisos" data-mode="chapado">Chaveiros lisos</a>
                 <a class="generator-tab" href="#porta-batons" data-mode="lipbalm">Porta-batons</a>
                 <a class="generator-tab" href="#quebra-cabecas" data-mode="puzzle">Quebra-cabeças</a>
-                <a href="bolinha-de-natal.html?v=ajustes8" class="generator-tab">Bola de Natal</a>
+                <a href="bolinha-de-natal.html?v=face12" class="generator-tab">Bola de Natal</a>
                 <span class="nav-divider" aria-hidden="true"></span>
                 <a href="gravar-nfc.html" class="nfc-tab-link">📲 Gravar NFC</a>
             </div>
@@ -3463,6 +3463,11 @@ body.has-keychain-art #canvas-container {
                     <div id="laborNote"></div>
                 </div>
             </div>
+            <details class="option-group" id="stlOrcaPreset" style="font-size:12px;line-height:1.5">
+                <summary>Perfil para imprimir o STL</summary>
+                <p>Ender-3 V3 SE · bico de 0,4 mm · PLA. No OrcaSlicer, importe o perfil e selecione o processo Nollie antes de fatiar. Confira os suportes e o preenchimento de cada modelo.</p>
+                <a href="nollie-ender-primeira-camada.json" download>Baixar perfil de primeira camada lenta</a>
+            </details>
 
         </div>
 
@@ -5493,7 +5498,7 @@ body.has-keychain-art #canvas-container {
                     ? colors[0].nome + (flatStock.length === 1 ? ' · Única cor em estoque.' : ' · Arte de uma cor.')
                     : colors.length ? colors.map(f => f.nome).join(' → ') : 'Envie uma imagem para escolher as cores.';
                 document.getElementById('flatProfileHint').textContent = manual
-                    ? 'Abra como projeto no OrcaSlicer. ' + (changes ? label + ' apenas na primeira camada (' + layer + '). Em cada M600, só retome quando sair a cor nova sem mistura. A torre completa a limpeza antes da peça.' : 'Primeira camada de ' + layer + '.')
+                    ? 'Abra como projeto no OrcaSlicer. Frente a 10–12 mm/s. ' + (changes ? label + ' apenas na primeira camada (' + layer + '). Em cada M600, só retome quando sair a cor nova sem mistura. A torre completa a limpeza antes da peça.' : 'Primeira camada de ' + layer + '.')
                     : 'Use ' + layer + ' na primeira camada. Configure as trocas no seu fatiador.';
             }
 
@@ -5600,6 +5605,7 @@ body.has-keychain-art #canvas-container {
                     ? 'Envie um JPG ou PNG. O recorte automático reconhece transparência e fundos uniformes. A frente do 3MF já fica virada para a mesa.'
                     : originalImageGuide;
                 document.getElementById('flatOptions').hidden = !flat;
+                document.getElementById('stlOrcaPreset').hidden = flat;
                 if (isKeychain()) {
                     document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
                     document.getElementById('keychainBaseGroup').style.display = flat ? 'none' : '';
@@ -5930,14 +5936,18 @@ body.has-keychain-art #canvas-container {
                     flush_into_support: '0',
                     only_one_wall_first_layer: '1',
                     only_one_wall_top: '0',
-                    bottom_surface_pattern: 'monotonicline',
+                    // Conecta passadas vizinhas sem alterar os contornos da prévia.
+                    bottom_surface_pattern: 'rectilinear',
+                    seam_position: 'nearest',
                     top_surface_pattern: 'hilbertcurve',
                     wall_generator: 'arachne',
                     wall_transition_angle: '55',
                     initial_layer_line_width: '0.32',
-                    initial_layer_speed: ['20'],
-                    initial_layer_infill_speed: ['50'],
-                    initial_layer_travel_speed: '50%',
+                    initial_layer_speed: ['10'],
+                    initial_layer_infill_speed: ['12'],
+                    initial_layer_acceleration: ['250'],
+                    initial_layer_travel_speed: ['35%'],
+                    initial_layer_travel_acceleration: ['40%'],
                     top_shell_layers: '5',
                     top_shell_thickness: '1',
                     bottom_shell_layers: '3',
@@ -5960,6 +5970,8 @@ body.has-keychain-art #canvas-container {
                     manual_filament_change: '1',
                     single_extruder_multi_material: '1',
                     enable_filament_ramming: '0',
+                    // Limite por extrusor físico, inclusive em projetos de várias cores.
+                    retraction_minimum_travel: ['3'],
                     purge_in_prime_tower: '1',
                     change_filament_gcode: '{if layer_num == 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}'
                 };
