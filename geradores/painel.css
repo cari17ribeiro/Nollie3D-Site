@@ -31,7 +31,7 @@ body #canvas-container canvas{display:block}
 #ui-container .panelHead{display:flex;justify-content:space-between;align-items:center;margin:0 0 13px;position:relative}
 .panelHead h2{font:600 29px/1.25 Fredoka;letter-spacing:-.018em;color:var(--ink);margin:0}
 .panelHead em{font-style:normal;color:var(--sea);position:relative}
-.panelHead em:after{content:'';position:absolute;left:1px;bottom:-2px;width:98%;height:6px;background:#e4a437;border-radius:80% 20% 70% 30%;transform:rotate(-1.6deg);clip-path:polygon(0 36%,30% 9%,88% 0,100% 24%,94% 46%,99% 60%,18% 100%,2% 98%)}
+.panelHead em:after{content:'';position:absolute;left:0;bottom:-3px;width:100%;height:.3em;background:url("pincel.svg") center/100% 100% no-repeat;pointer-events:none}
 .panelHead svg{width:59px;height:35px}
 #ui-container #keychainLinks:not([hidden]){background:#f2e6cc;grid-template-columns:1fr 1fr;border-radius:14px;margin:0;padding:4px;gap:4px}
 #ui-container #keychainLinks a{font:600 16px Fredoka;min-height:36px;color:#57391e}
@@ -442,7 +442,7 @@ body #canvas-container canvas{display:block}
 #nollieNav{margin-inline:auto;gap:4px}
 #nollieNav a{display:flex;align-items:center;color:#281c12;font:700 clamp(12px,.94vw,15px)/1.2 Nunito,sans-serif;padding:9px clamp(7px,.72vw,14px)}
 #nollieNav a:is(:hover,.active){color:#bd4215}
-#nollieNav a.active:after{bottom:1px;height:5px;background:#dda643;transform:rotate(-2deg);border-radius:8px 5px 6px 4px}
+#nollieNav a.active:after{bottom:0;height:7px;pointer-events:none}
 #nollieNav a svg{width:1em;height:1em;flex:none;fill:var(--sea);margin-right:5px}
 #ui-container .diagram{pointer-events:none}
 #ui-container .artPlaceholder{background:#f5ead3;display:grid;place-items:center;border-radius:14px;height:58px}

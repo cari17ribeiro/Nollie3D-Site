@@ -69,13 +69,25 @@ function choice(type,title,fn){
 
 // Mesma bolacha nos dois acabamentos. No relevo, as gotas têm laterais e sombra.
 function logoDisk(raised){
- const spots=[[0,0,4.7],[-13,-4,3.8],[-3,-8,2.5],[10,-6,3.1],[14,4,3.1],[-9,7,3.6]]
- const faces=spots.map(([x,y,r])=>{
-  const h=raised?5:0
-  return '<g transform="translate('+(28+x)+' '+(18+y)+')">'+(raised?'<path fill="#60351e" d="M-'+r+' 0v-5h'+(2*r)+'v5a'+r+' '+(r*.67)+' 0 0 1 -'+(2*r)+' 0"/>':'')+
-    '<ellipse cy="-'+h+'" rx="'+r+'" ry="'+(r*.72)+'" fill="'+(raised?'#f6964b':'#69391f')+'"/></g>'
+ const chips=[[-3,-8,2.6],[10,-6,3.2],[-14,-4,3.8],[0,0,5],[14,4,3.2],[-9,7,3.8]]
+ const faces=chips.map(([x,y,r])=>{
+  const h=raised?3.4:0
+  const ry=r*.68
+  const side=raised?`<ellipse cx="1" cy="1" rx="${r+1}" ry="${ry}" fill="#8c491b" opacity=".36"/>
+    <path fill="#562712" d="M-${r} 0v-${h}h${2*r}V0a${r} ${ry} 0 0 1 -${2*r} 0"/>
+    <ellipse cy="-${h}" rx="${r}" ry="${ry}" fill="#97491f" stroke="#562712" stroke-width="1.2"/>
+    <path d="M-${r*.7} -${h}q${r*.4} -${ry*.84} ${r*1.1} -${ry*.52}" stroke="#ffd18f" stroke-width="1.1" fill="none"/>`:
+    `<ellipse rx="${r}" ry="${ry}" fill="#66341c"/>`
+  return `<g transform="translate(${28+x} ${18+y})">${side}</g>`
  }).join('')
- return '<g stroke="#482812" stroke-width="1.45"><path fill="#b56934" d="M10 18v5a18 11 0 0 0 36 0v-5"/><ellipse cx="28" cy="18" rx="18" ry="11.5" fill="#efbf7d"/>'+faces+'</g>'
+ return `<g stroke="none">
+   <path fill="#b7642c" stroke="#502811" stroke-width="1.6" d="M9 18v4.8a19 12 0 0 0 38 0V18Z"/>
+   <path fill="#e89746" d="M15 24q8 5 19 4v5q-10 2-19-3Z"/>
+   <ellipse cx="28" cy="18" rx="19" ry="12" fill="#f4bb70" stroke="#502811" stroke-width="1.6"/>
+   <path d="M11 18a17 10 0 0 1 25-8" fill="none" stroke="#ffe1a2" stroke-width="1.8"/>
+   ${faces}
+   ${raised?'<path d="m47 2 1.5 4.5L53 8l-4.5 1.5L47 14l-1.5-4.5L41 8l4.5-1.5Z" fill="#ffcb62" stroke="#663216" stroke-width="1.1"/>':''}
+ </g>`
 }
 const symbols=[
  '<path d="m1 7 11-5 11 5-11 5zm0 5 3-1.5 8 3.6 8-3.6 3 1.5-11 5zm0 5 3-1.5 8 3.6 8-3.6 3 1.5-11 5z"/>',
