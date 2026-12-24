@@ -1267,6 +1267,8 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=painel15">
+<script defer src="geradores/painel.js?v=painel15"></script>
 </head>
     <body>
         <script>
@@ -1325,9 +1327,9 @@ body.has-keychain-art #canvas-container {
                 <a class="generator-tab" href="#chaveiros-lisos" data-mode="chapado">Chaveiros lisos</a>
                 <a class="generator-tab" href="#porta-batons" data-mode="lipbalm">Porta-batons</a>
                 <a class="generator-tab" href="#quebra-cabecas" data-mode="puzzle">Quebra-cabeças</a>
-                <a href="bolinha-de-natal.html?v=face12" class="generator-tab">Bola de Natal</a>
+                <a href="bolinha-de-natal.html?v=painel15" class="generator-tab">Bola de Natal</a>
                 <span class="nav-divider" aria-hidden="true"></span>
-                <a href="gravar-nfc.html" class="nfc-tab-link">📲 Gravar NFC</a>
+                <a href="gravar-nfc.html" class="nfc-tab-link">Gravar NFC</a>
             </div>
             <div class="nollie-header-icons">
                 <button
@@ -1397,7 +1399,7 @@ body.has-keychain-art #canvas-container {
                         >📤 Escolher arquivo</label
                     >
                     <input type="file" id="imageInput" accept="image/*" disabled />
-                    <button type="button" id="exampleArt" hidden>Usar arte de exemplo</button>
+                    <button type="button" id="exampleArt" hidden>Usar logo</button>
                     <span class="upload-filename" id="uploadFileName"
                         >Nenhum arquivo selecionado</span
                     >
@@ -1418,7 +1420,7 @@ body.has-keychain-art #canvas-container {
                     <option value="tight">Recorte rente</option>
                     <option value="keep">Manter fundo</option>
                 </select>
-                <p id="flatCutHint" class="field-note" aria-live="polite">O recorte vale para a prévia e para o 3MF.</p>
+                <p id="flatCutHint" class="field-note" aria-live="polite">Confira o contorno na prévia.</p>
                 <span class="card-heading">🎨 Cores da frente lisa</span>
                 <div id="flatStock" aria-label="Cores disponíveis"></div>
                 <p class="field-note" id="flatAvailability" aria-live="polite">Consultando cores em estoque…</p>
@@ -3496,7 +3498,7 @@ body.has-keychain-art #canvas-container {
                     ✕
                 </button>
                 <p class="tooltip-title" id="mascotTooltipTitle">
-                    Dicas rápidas 👋
+                    Dicas rápidas
                 </p>
                 <div id="mascotTipsList">
                     <div class="tooltip-item">
@@ -3566,19 +3568,7 @@ body.has-keychain-art #canvas-container {
                         ×
                     </button>
                 </div>
-                <div class="order-warning">
-                    <strong>Importante: baixe e anexe o modelo.</strong><br />
-                    O modelo é o arquivo final do seu projeto. Ele foi criado
-                    exclusivamente no seu navegador, e a Nollie3D não tem acesso
-                    a ele. Se você não o anexar no WhatsApp, não conseguiremos
-                    recuperá-lo e será necessário gerar o arquivo novamente.
-                </div>
-                <p>
-                    1. Baixe o arquivo pelo botão abaixo.<br />2. No
-                    WhatsApp, anexe o arquivo
-                    <strong id="orderStlFileName">modelo_vetorizado.stl</strong>
-                    junto desta mensagem.
-                </p>
+                <div class="order-warning"><strong>Seu arquivo está só neste aparelho.</strong><br>Baixe o arquivo e anexe-o à conversa no WhatsApp para a Nollie receber a sua arte.</div><p><strong id="orderStlFileName"></strong></p>
                 <button
                     id="downloadOrderStlBtn"
                     class="modal-btn"
@@ -3601,8 +3591,7 @@ body.has-keychain-art #canvas-container {
                         style="margin-top:3px;"
                     />
                     <span
-                        >Li o aviso e entendi que preciso anexar o modelo baixado
-                        nesta conversa do WhatsApp.</span
+                        >Vou anexar o arquivo no WhatsApp.</span
                     >
                 </label>
                 <label
@@ -4302,11 +4291,7 @@ body.has-keychain-art #canvas-container {
                 if (productMode === 'puzzle') adaptPuzzleToImageAspect(img);
                 resetArtworkCache();
                 prepareCurrentArtwork();
-                if (flatActive() && mobileLayoutQuery.matches) {
-                    const panel = uiContainer.getBoundingClientRect();
-                    const colors = document.getElementById('flatOptions').getBoundingClientRect();
-                    uiContainer.scrollTop += colors.top - panel.top - 8;
-                }
+                uiContainer.scrollTop = 0;
             }
 
             document.getElementById('imageInput').addEventListener('change', async event => {
@@ -4349,35 +4334,20 @@ body.has-keychain-art #canvas-container {
 
             // A mesma ilustração permite comparar os acabamentos antes do envio.
             document.getElementById('exampleArt').addEventListener('click', () => {
-                if (!isKeychain()) return;
-                const sample = document.createElement('canvas');
-                sample.width = sample.height = 400;
-                const ctx = sample.getContext('2d');
-                const paint = slot => { ctx.fillStyle = sampleColors[slot].cor; };
-                for (const [radius, slot] of [[184, 0], [164, 1]]) {
-                    paint(slot);
-                    ctx.beginPath();
-                    ctx.arc(200, 200, radius, 0, 2 * Math.PI);
-                    ctx.fill();
+                const logo=document.querySelector('.nollie-header .logo img');
+                const sample=document.createElement('canvas');
+                sample.width=sample.height=820;
+                const ctx=sample.getContext('2d');
+                ctx.drawImage(logo,10,10,800,800);
+                // Marca original com duas cores sólidas. Evita interpretar suavização do PNG como outra cor.
+                const bitmap=ctx.getImageData(0,0,820,820),rgba=bitmap.data;
+                for(let i=0;i<rgba.length;i+=4){
+                 if(rgba[i+3]<128){rgba[i+3]=0;continue}
+                 const ink=rgba[i]<163?[23,23,23]:flatActive()?[201,151,47]:[255,255,255];
+                 rgba.set([...ink,255],i)
                 }
-                paint(flatActive() ? 2 : 0);
-                ctx.beginPath();
-                ctx.moveTo(200, 302);
-                ctx.bezierCurveTo(158, 265, 80, 219, 100, 157);
-                ctx.bezierCurveTo(113, 115, 173, 110, 200, 153);
-                ctx.bezierCurveTo(227, 110, 287, 115, 300, 157);
-                ctx.bezierCurveTo(320, 219, 242, 265, 200, 302);
-                ctx.fill();
-                paint(flatActive() ? 3 : 0);
-                for (const [x,y] of [[200, 87], [109, 278], [291, 278]]) {
-                    ctx.beginPath();
-                    ctx.moveTo(x, y - 26);
-                    ctx.lineTo(x + 18, y);
-                    ctx.lineTo(x, y + 26);
-                    ctx.lineTo(x - 18, y);
-                    ctx.fill();
-                }
-                useArtwork(sample, 'Exemplo · Coração');
+                ctx.putImageData(bitmap,0,0);
+                useArtwork(sample,'Nollie.png');
             });
 
             // Upload da textura de preenchimento opcional (modo porta-batom) —
@@ -5006,12 +4976,11 @@ body.has-keychain-art #canvas-container {
                         }
                     });
                 }
-                if (coinSphereMesh) {
-                    scene.remove(coinSphereMesh);
-                    if (coinSphereMesh.geometry) coinSphereMesh.geometry.dispose();
-                    if (coinSphereMesh.material) coinSphereMesh.material.dispose();
-                    coinSphereMesh = null;
-                }
+                if (coinEnabled) {
+                    coinEnabled = false;
+                    document.getElementById('coinToggle').checked = false;
+                    deactivateCoinComparison();
+                } else if (coinSphereMesh) removeCoinSphere();
                 mainWrapper = null;
                 exportGroup = null;
                 visualGroup = null;
@@ -5025,7 +4994,7 @@ body.has-keychain-art #canvas-container {
                 const isChaveiroOnly = isKeychain();
                 document.body.dataset.generator = productMode;
                 document.getElementById('keychainLinks').hidden = !isChaveiroOnly;
-                document.getElementById('exampleArt').hidden = !isChaveiroOnly;
+                document.getElementById('exampleArt').hidden = false;
                 document.querySelectorAll('a[data-mode]').forEach(tab => {
                     const selected = tab.dataset.mode === productMode;
                     tab.classList.toggle('active', selected);
@@ -5668,7 +5637,7 @@ body.has-keychain-art #canvas-container {
                     fine ? 'Alta precisão · bico de 0,2 mm' : 'Detalhes compatíveis · bico de 0,4 mm';
                 document.getElementById('detailText').textContent=fit.disconnected ?
                     (flatActive() ? 'Escolha “Manter fundo” para unir as partes antes de encomendar.' : 'Use uma base contínua para unir as partes antes de encomendar.') :
-                    fit.blocked ? 'Mesmo com o bico de 0,2 mm, alguns traços podem sumir. '+(fit.suggested ? 'Aumente o tamanho para liberar o pedido.' : 'Esta arte precisa de avaliação manual.') :
+                    fit.blocked ? 'Alguns traços podem sumir neste tamanho. '+(fit.suggested ? 'Aumente o tamanho para liberar o pedido.' : 'Esta arte precisa de avaliação manual.') :
                     fine ? 'O preço já inclui o tempo extra para preservar os traços finos.' :
                     'Mantivemos o desenho da prévia no tamanho escolhido.';
                 const btn=document.getElementById('detailFit');
@@ -5805,7 +5774,7 @@ body.has-keychain-art #canvas-container {
                 const flat = flatActive();
                 document.getElementById('standardColorGroup').hidden = flat;
                 imageGuide.innerHTML = flat
-                    ? 'Envie um JPG ou PNG. O recorte automático reconhece transparência e fundos uniformes. A frente do 3MF já fica virada para a mesa.'
+                    ? 'O automático remove fundos uniformes. Rente acompanha o contorno. Manter fundo preserva a imagem inteira.'
                     : originalImageGuide;
                 document.getElementById('flatOptions').hidden = !flat;
                 document.getElementById('stlOrcaPreset').hidden = flat;
@@ -5821,7 +5790,7 @@ body.has-keychain-art #canvas-container {
                     loadSolidKernel().catch(error => console.error(error));
                 }
                 document.querySelector('#downloadBtn .lbl').textContent =
-                    flat ? 'Baixar 3MF colorido' : isKeychain() ? 'Baixar STL' : 'Baixar modelo';
+                    document.getElementById('fileFold')?.open ? (flat ? 'Baixar 3MF' : 'Baixar STL') : 'Baixar arquivo';
                 syncKeychainRingHeight();
             }
             function reprocessFlatArtwork(event) {
@@ -6311,6 +6280,7 @@ body.has-keychain-art #canvas-container {
                 const nameParts = [customerName, keychainName].filter(Boolean);
 
                 const stem = nameParts.join('_') || 'modelo_vetorizado';
+                if (flatActive() && !document.getElementById('fileFold')?.open) return stem+'.3mf';
                 if (!flatActive()) return stem + '.stl';
                 const count = flatArt?.slots.length;
                 const suffix = count ? '_' + count + (count === 1 ? '-cor' : '-cores') : '';
@@ -6326,6 +6296,7 @@ body.has-keychain-art #canvas-container {
 
                 const missing = document.getElementById(!customerName ? 'customerNameInput' : 'keychainNameInput');
                 setOptionsPanelCollapsed(false);
+                if(missing.closest('details')) missing.closest('details').open=true;
                 missing.scrollIntoView({block:'center'});
                 missing.focus({preventScroll:true});
                 missing.setCustomValidity(!customerName ? 'Informe seu nome ou apelido.' : 'Dê um nome ao seu modelo.');
@@ -6356,7 +6327,7 @@ body.has-keychain-art #canvas-container {
                     try {
                         if (requestedRevision === renderRevision && requestedModel === exportGroup) downloadSelectedModelFile();
                     } catch (error) {
-                        alert(error.message);
+                        alert(document.getElementById('fileFold')?.open ? error.message : 'Não foi possível preparar seu arquivo. Confira as opções avançadas ou tente novamente.');
                     } finally {
                         btn.disabled = !hasModel();
                         btn.innerHTML = '<span class="ic">⬇</span><span class="lbl">Baixar modelo</span>';
@@ -9861,6 +9832,20 @@ body.has-keychain-art #canvas-container {
                 const mat = new THREE.MeshStandardMaterial({ color: REAL_COIN_COLOR, roughness: 0.35, metalness: 0.6 });
                 coinSphereMesh = new THREE.Mesh(geo, mat);
                 coinSphereMesh.name = 'realCoinCylinder';
+                // Face da moeda ilustrativa, fora do grupo que vai para o arquivo.
+                const face = new THREE.Group();
+                if (productMode === 'lipbalm') face.rotation.x = Math.PI / 2;
+                const silver = new THREE.MeshBasicMaterial({color:0xe8e5d7});
+                const ink = new THREE.MeshBasicMaterial({color:0x765221});
+                const disk = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.72, 48), silver);
+                disk.position.z = REAL_COIN_THICKNESS_MM/2 + .01;
+                const one = new THREE.Shape();
+                one.moveTo(-3.5,3);one.lineTo(.2,6);one.lineTo(1.8,6);one.lineTo(1.8,-4);
+                one.lineTo(4,-4);one.lineTo(4,-6);one.lineTo(-3.2,-6);one.lineTo(-3.2,-4);
+                one.lineTo(-.6,-4);one.lineTo(-.6,2.6);one.lineTo(-2.4,1.5);one.closePath();
+                const numeral = new THREE.Mesh(new THREE.ExtrudeGeometry(one,{depth:.02,bevelEnabled:false}),ink);
+                numeral.position.z = disk.position.z + .03;
+                face.add(disk,numeral);coinSphereMesh.add(face);
                 scene.add(coinSphereMesh);
                 updateCoinSpherePosition();
             }
@@ -9872,9 +9857,15 @@ body.has-keychain-art #canvas-container {
                 if (hint) hint.style.display = 'none';
                 if (!coinSphereMesh) return;
                 scene.remove(coinSphereMesh);
-                coinSphereMesh.geometry.dispose();
-                coinSphereMesh.material.dispose();
+                coinSphereMesh.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); });
                 coinSphereMesh = null;
+            }
+
+            // Se não couber tudo, mantenha a moeda e a borda da peça juntas na tela.
+            function comparisonCenterX(minX, maxX, visibleWidthMm) {
+                if (!coinSphereMesh || maxX - minX <= visibleWidthMm) return (minX + maxX) / 2;
+                const pad = Math.min(3, Math.max(0, (visibleWidthMm - REAL_COIN_DIAMETER_MM) / 2));
+                return maxX - visibleWidthMm / 2 + pad;
             }
 
             // Trava a câmera numa vista de frente (olhando reto pro eixo Z, sem ângulo/
@@ -9902,7 +9893,7 @@ body.has-keychain-art #canvas-container {
                     const pxMm = getPxPerMm();
                     const visibleWidthMm = (renderer.domElement.clientWidth || window.innerWidth) / pxMm;
                     const visibleHeightMm = (renderer.domElement.clientHeight || window.innerHeight) / pxMm;
-                    const centerX = (minX + maxX) / 2;
+                    const centerX = comparisonCenterX(minX, maxX, visibleWidthMm);
                     const centerZ = (minZ + maxZ) / 2;
                     lockedCameraState = { centerX, centerY: centerZ, lipbalm: true };
                     lockCamera.left = -visibleWidthMm / 2;
@@ -9927,7 +9918,6 @@ body.has-keychain-art #canvas-container {
                     maxY = Math.max(maxY, coinSphereMesh.position.y + coinRadius);
                 }
 
-                const centerX = (minX + maxX) / 2;
                 const centerY = (minY + maxY) / 2;
 
                 const pxMm = getPxPerMm();
@@ -9938,6 +9928,7 @@ body.has-keychain-art #canvas-container {
                 // px, pela calibração feita contra a moeda real.
                 const visibleWidthMm = rendererWidthPx / pxMm;
                 const visibleHeightMm = rendererHeightPx / pxMm;
+                const centerX = comparisonCenterX(minX, maxX, visibleWidthMm);
 
                 lockedCameraState = { centerX, centerY, halfWidth: visibleWidthMm / 2, halfHeight: visibleHeightMm / 2 };
 
@@ -10437,7 +10428,7 @@ body.has-keychain-art #canvas-container {
             // Dicas para celular (como abrir/fechar o campo de funções)
             const mobileTips = [
                 { ic: '⚙️', text: 'Toque em Ajustes no topo para abrir as opções' },
-                { ic: '✕', text: 'Toque em ✕ para fechar as opções e ver seu produto' },
+                { ic: '✕', text: 'Toque em Ver peça para ampliar a prévia' },
                 { ic: '👆', text: 'Arraste o modelo com o dedo para girá-lo' },
                 { ic: '🔍', text: 'Aperte 2 dedos para dar zoom no modelo' }
             ];
@@ -10451,10 +10442,10 @@ body.has-keychain-art #canvas-container {
 
             function updateMascotTipsForLayout(isMobile) {
                 if (isMobile) {
-                    if (mascotTooltipTitle) mascotTooltipTitle.textContent = 'Como usar no celular 📱';
+                    if (mascotTooltipTitle) mascotTooltipTitle.textContent = 'Como usar no celular';
                     renderMascotTips(mobileTips);
                 } else {
-                    if (mascotTooltipTitle) mascotTooltipTitle.textContent = 'Dicas rápidas 👋';
+                    if (mascotTooltipTitle) mascotTooltipTitle.textContent = 'Dicas rápidas';
                     renderMascotTips(desktopTips);
                 }
             }
@@ -10485,7 +10476,7 @@ body.has-keychain-art #canvas-container {
                 clearTimeout(mascotTooltipTimer);
             }
             setTimeout(() => {
-                if (!isKeychain() || !window.matchMedia('(max-width: 800px)').matches) showMascotTooltip();
+                if (!window.NolliePainel) showMascotTooltip();
             }, 600);
             document.getElementById('mascotTooltipClose').addEventListener('click', hideMascotTooltip);
             mascotImg.addEventListener('click', showMascotTooltip);
@@ -10709,9 +10700,9 @@ body.has-keychain-art #canvas-container {
                     stlBaixado = false;
                     orderStlStatus.style.display = 'none';
                     orderStlWarningRead.checked = false;
-                    downloadOrderStlBtn.textContent = flatActive() ? 'Baixar 3MF colorido' : isKeychain() ? 'Baixar STL' : 'Baixar modelo agora';
+                    downloadOrderStlBtn.textContent = 'Baixar arquivo';
                     const orderStlFileName = document.getElementById('orderStlFileName');
-                    if (orderStlFileName) orderStlFileName.textContent = getStlFileName();
+                    if (orderStlFileName) orderStlFileName.textContent = document.getElementById('keychainNameInput').value.trim();
                     if (orderExtraNotes) orderExtraNotes.value = '';
                     atualizarBotaoEnviar();
                     orderConfirmOverlay.style.display = 'flex';
@@ -10767,9 +10758,9 @@ body.has-keychain-art #canvas-container {
                             ? `Cor do produto: ${corBase || 'a confirmar'}`
                             : `Cor da base: ${corBase || 'a confirmar'}`,
                     ];
-                    if (isKeychain()) linhas.push('Bico indicado: '+ (exportGroup.userData.fit.nozzle===0.2?'0,2':'0,4')+' mm');
+
                     if (flatPalette && catalogStatus) linhas.push('Cores da prévia sujeitas a confirmação.');
-                    if (flatPalette) linhas.push('Cores da frente em ordem: ' + flatPalette.map(f => f.nome).join(' → '));
+                    if (flatPalette) linhas.push('Cores da frente: ' + flatPalette.map(f => f.nome).join(' → '));
                     else if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
                     if (isPuzzle) {
                         linhas.push(
@@ -10799,7 +10790,7 @@ body.has-keychain-art #canvas-container {
                         `Preço médio por unidade: ${getText('budgetUnitPriceQty', 'a confirmar')}`,
                         `TOTAL DO PEDIDO: ${getText('orderPriceValue', 'a confirmar')}`,
                         '',
-                        `modelo: ${getStlFileName()} foi baixado e será anexado nesta conversa.`
+                        'Vou anexar o arquivo nesta conversa.'
                     );
                     if (notes) linhas.push('', `OBSERVAÇÕES: ${notes}`);
                     linhas.push('', 'Pode confirmar a disponibilidade e o prazo?');
@@ -11202,6 +11193,16 @@ body.has-keychain-art #canvas-container {
                 }
             })();
             setMeshStatus();
+            window.NolliePainel?.personalizar({
+                get mode(){ return productMode },
+                get stock(){ return flatStock },
+                get image(){ return cachedUploadedImage },
+                get group(){ return exportGroup },
+                get controls(){ return controls },
+                applyLipbalmStandingView,
+                isKeychain, flatActive, hasModel, setOptionsPanelCollapsed, mobileLayoutQuery,
+                camera, THREE, container, requestRender, updateRendererSize
+            });
             document.getElementById('imageInput').disabled = false;
         </script>
     </body>
