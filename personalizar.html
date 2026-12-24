@@ -1267,8 +1267,9 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
-<link rel="stylesheet" href="geradores/painel.css?v=painel16">
-<script defer src="geradores/painel.js?v=painel16"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=recorte17">
+<script defer src="geradores/quebra-silhueta.js?v=recorte17"></script>
+<script defer src="geradores/painel.js?v=recorte17"></script>
 </head>
     <body>
         <script>
@@ -3999,6 +4000,16 @@ body.has-keychain-art #canvas-container {
             ]);
             function modeForLocation() { return generatorRoutes.get(location.hash) || 'relevo'; }
             let productMode = modeForLocation();
+            const cutPuzzle = window.NolliePuzzle?.({contours, flatPolygons, flatRegions, flatBorder, buildPuzzlePieces});
+            const puzzleOptions = {cut:false, limit:4, step:.4, size:150, manual:true};
+            function silhouetteMode(){ return productMode==='puzzle' && puzzleOptions.cut; }
+            function updateCutPuzzle(reset=false){
+                if(productMode!=='puzzle')return;
+                updatePuzzlePieceCountNote();
+                updatePuzzleScaleOptionsText();
+                clearTimeout(debounceTimer);
+                if(cachedUploadedImage)runHeavyWithLoading('Recortando peças…',()=>createPuzzleModel(reset));
+            }
             function isKeychain() { return productMode === 'relevo' || productMode === 'chapado'; }
             let lbCapHeightUserSet = false; // vira true assim que o usuário mexe no slider manualmente; até lá, a tampa do batom fica travada na menor altura possível
             let cachedUploadedImage = null; // <img> bruta enviada, usada para "enrolar" o relevo no cilindro
@@ -4067,7 +4078,11 @@ body.has-keychain-art #canvas-container {
                 setTimeout(async () => {
                     try {
                         if (revision !== renderRevision) return;
-                        if (!solidKernel && (flatActive() || (isKeychain() && document.getElementById('ringToggle').checked))) {
+                        if (silhouetteMode() && !cutPuzzle) {
+                            showModelError('Não consegui carregar o recorte. Recarregue a página ou use o formato retangular.');
+                            return;
+                        }
+                        if (!solidKernel && (silhouetteMode() || flatActive() || (isKeychain() && document.getElementById('ringToggle').checked))) {
                             await loadSolidKernel();
                         }
                         if (revision !== renderRevision) return;
@@ -4081,8 +4096,12 @@ body.has-keychain-art #canvas-container {
                         }
                     } catch (error) {
                         if (revision !== renderRevision) return;
+                        if (cutPuzzle && error instanceof cutPuzzle.ArtworkError) {
+                            showModelError(error.message);
+                            return;
+                        }
                         if (!(error instanceof RingPlacementError)) console.error(error);
-                        if (error instanceof WebAssembly.RuntimeError && isKeychain()) solidKernel = kernelRequest = null;
+                        if (error instanceof WebAssembly.RuntimeError && (isKeychain() || silhouetteMode())) solidKernel = kernelRequest = null;
                         showModelError(error instanceof RingPlacementError ? error.message : isKeychain() && !solidKernel
                             ? 'Não foi possível carregar a geometria do chaveiro. Confira a conexão e escolha a imagem de novo.'
                             : 'Não foi possível gerar o modelo. Tente uma imagem JPG ou PNG com menos detalhes.');
@@ -4761,6 +4780,7 @@ body.has-keychain-art #canvas-container {
                 const rows = document.getElementById('pzRowsInput').value;
                 const cols = document.getElementById('pzColsInput').value;
                 const note = document.getElementById('pzPieceCountNote');
+                if (note && silhouetteMode()) { note.textContent = cols+' colunas × '+rows+' linhas antes do recorte'; return; }
                 if (note) note.textContent = `(${rows * cols} peças no total: ${cols} colunas x ${rows} linhas)`;
             }
             [
@@ -4802,6 +4822,7 @@ body.has-keychain-art #canvas-container {
                     const rows = Math.min(pzRowsMax, Math.max(2, Math.round(pzBaseRows * factor)));
                     const word = pzScaleWords[factor];
                     const total = cols * rows;
+                    if(silhouetteMode()){opt.textContent = factor+'× · '+cols+' colunas × '+rows+' linhas';return;}
                     opt.textContent = `${factor}x${factor} (${word ? word + ': ' : ''}${cols} colunas x ${rows} linhas — ${total} peças)`;
                 });
                 updatePuzzleScaleNote();
@@ -4815,6 +4836,7 @@ body.has-keychain-art #canvas-container {
                 const note = document.getElementById('pzScaleNote');
                 const select = document.getElementById('pzScaleSelect');
                 if (!note || !select) return;
+                if(silhouetteMode()){note.textContent='A quantidade final depende do contorno.';return;}
                 const currentCols = parseInt(document.getElementById('pzColsInput').value, 10) || 0;
                 const currentRows = parseInt(document.getElementById('pzRowsInput').value, 10) || 0;
                 const currentTotal = currentCols * currentRows;
@@ -5728,6 +5750,9 @@ body.has-keychain-art #canvas-container {
                 catalogStatus = !rows ? 'Prévia apenas. Consulte as cores com a equipe.'
                     : !rows.length ? 'Sem cores em estoque. Prévia apenas.' : '';
                 flatStock = filamentList.length ? filamentList : sampleColors;
+                if(silhouetteMode() && JSON.stringify(old)!==JSON.stringify(flatStock)){
+                    updateCutPuzzle();
+                }
                 const samples = document.getElementById('flatStock');
                 samples.replaceChildren();
                 for (const color of filamentList) {
@@ -5772,12 +5797,12 @@ body.has-keychain-art #canvas-container {
             }
             function syncFlatControls() {
                 const flat = flatActive();
-                document.getElementById('standardColorGroup').hidden = flat;
+                document.getElementById('standardColorGroup').hidden = flat || silhouetteMode();
                 imageGuide.innerHTML = flat
                     ? 'O automático remove fundos uniformes. Rente acompanha o contorno. Manter fundo preserva a imagem inteira.'
                     : originalImageGuide;
                 document.getElementById('flatOptions').hidden = !flat;
-                document.getElementById('stlOrcaPreset').hidden = flat;
+                document.getElementById('stlOrcaPreset').hidden = flat || silhouetteMode();
                 if (isKeychain()) {
                     document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
                     document.getElementById('keychainBaseGroup').style.display = flat ? 'none' : '';
@@ -5790,7 +5815,7 @@ body.has-keychain-art #canvas-container {
                     loadSolidKernel().catch(error => console.error(error));
                 }
                 document.querySelector('#downloadBtn .lbl').textContent =
-                    document.getElementById('fileFold')?.open ? (flat ? 'Baixar 3MF' : 'Baixar STL') : 'Baixar arquivo';
+                    document.getElementById('fileFold')?.open ? (flat || silhouetteMode() ? 'Baixar 3MF' : 'Baixar STL') : 'Baixar arquivo';
                 syncKeychainRingHeight();
             }
             function reprocessFlatArtwork(event) {
@@ -6195,17 +6220,35 @@ body.has-keychain-art #canvas-container {
                 return profile;
             }
 
-            function makeFlatFile(flat, manual) {
+            function puzzleEnderProfile(colors){
+                const profile=flatEnderProfile(colors,.2);
+                // A peça sobe por faixas sólidas de uma única cor. O primeiro
+                // extrusor inicia a base, sem pausa na preparação da mesa.
+                Object.assign(profile,{
+                    initial_layer_line_width:'0.42', only_one_wall_first_layer:'0',
+                    prime_tower_width:'32', enable_prime_tower:colors.length>1?'1':'0',
+                    wipe_tower_x:['7'],wipe_tower_y:['16'],first_layer_print_sequence:['1'],
+                    top_surface_pattern:'monotonic',brim_type:'no_brim',
+                    change_filament_gcode:'{if layer_num > 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}'
+                });
+                profile.different_settings_to_system[0]+=';brim_type';
+                return profile;
+            }
+            function makeColorFile(flat, manual, puzzle=false) {
                 const {parts, thickness, layer} = flat;
                 const colors = flat.colors.map(f => f.cor.toUpperCase());
                 const escapeXML = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-                const names = flat.colors.map((f, i) => (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + escapeXML(f.nome));
+                const names = flat.colors.map((f, i) => puzzle
+                    ? 'Nível '+(i+1)+' - '+escapeXML(f.nome)+' - topo '+parts[i].top.toFixed(1)+' mm'
+                    : (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + escapeXML(f.nome));
                 const groupId = parts.length + 2;
                 const objects = parts.map(({positions, indices}, i) => {
                     const vertices = [], triangles = [];
                     const fmt = v => Number(v.toFixed(6));
                     for (let p = 0; p < positions.length; p += 3) {
-                        vertices.push(`<vertex x="${fmt(-positions[p])}" y="${fmt(positions[p+1])}" z="${fmt(thickness-positions[p+2])}"/>`);
+                        const x=puzzle ? positions[p] : -positions[p];
+                        const z=puzzle ? positions[p+2] : thickness-positions[p+2];
+                        vertices.push(`<vertex x="${fmt(x)}" y="${fmt(positions[p+1])}" z="${fmt(z)}"/>`);
                     }
                     for (let t = 0; t < indices.length; t += 3) {
                         triangles.push(`<triangle v1="${indices[t]}" v2="${indices[t+1]}" v3="${indices[t+2]}"/>`);
@@ -6219,20 +6262,21 @@ body.has-keychain-art #canvas-container {
                 if(manual){
                     let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
                     for(const {positions:p} of parts) for(let i=0;i<p.length;i+=3){
-                        left=Math.min(left,-p[i]);right=Math.max(right,-p[i]);
+                        const px=puzzle?p[i]:-p[i];
+                        left=Math.min(left,px);right=Math.max(right,px);
                         bottom=Math.min(bottom,p[i+1]);top=Math.max(top,p[i+1]);
                     }
-                    const x=colors.length===1?110:Math.min(157,214-(right-left)/2);
+                    const x=colors.length===1?110:puzzle?133:Math.min(157,214-(right-left)/2);
                     position=' transform="1 0 0 0 1 0 0 0 1 '+(x-(left+right)/2)+' '+(110-(bottom+top)/2)+' 0"';
                 }
                 const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
-                const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="Chaveiro de frente lisa"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
+                const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="${puzzle?'Quebra-cabeça em silhueta':'Chaveiro de frente lisa'}"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
                 if (manual) {
-                    const profile = flatEnderProfile(colors, layer, flat.nozzle);
+                    const profile = puzzle ? puzzleEnderProfile(colors) : flatEnderProfile(colors, layer, flat.nozzle);
                     entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
                     const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
                     entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?>
-                        <config><object id="${groupId}"><metadata key="name" value="Chaveiro"/><metadata key="extruder" value="${parts.length}"/>${bindings}</object>
+                        <config><object id="${groupId}"><metadata key="name" value="${puzzle?'Quebra-cabeça':'Chaveiro'}"/><metadata key="extruder" value="${puzzle?1:parts.length}"/>${bindings}</object>
                         <plate><metadata key="plater_id" value="1"/><metadata key="first_layer_print_sequence" value="${profile.first_layer_print_sequence.join(' ')}"/>
                         <model_instance><metadata key="object_id" value="${groupId}"/><metadata key="instance_id" value="0"/></model_instance></plate></config>`});
                 }
@@ -6245,7 +6289,11 @@ body.has-keychain-art #canvas-container {
             function downloadSelectedModelFile() {
                 if (!hasModel()) throw Error('Aguarde a prévia atualizada antes de baixar.');
                 let blob;
-                if (flatActive()) {
+                if (silhouetteMode()) {
+                    const p=exportGroup.userData.puzzle;
+                    const file=makeColorFile({parts:p.levels,colors:p.levels.map(t=>t.color)},puzzleOptions.manual && p.fitsEnder,true);
+                    blob=new Blob([file],{type:'model/3mf'});
+                } else if (flatActive()) {
                     if (!solidKernel) throw Error('Aguarde o carregamento da frente lisa.');
                     if (!flatMatchesArtwork()) {
                         throw Error('Aguarde a prévia da sua arte antes de baixar.');
@@ -6253,7 +6301,7 @@ body.has-keychain-art #canvas-container {
                     // A exportação usa as mesmas malhas e cores da prévia concluída.
                     const flat = exportGroup?.userData.flat;
                     if (!flat) throw Error('Envie uma imagem com o desenho do chaveiro.');
-                    blob = new Blob([makeFlatFile(flat, usesManualEnderProfile())], {type:'model/3mf'});
+                    blob = new Blob([makeColorFile(flat, usesManualEnderProfile())], {type:'model/3mf'});
                 } else {
                     blob = new Blob([new STLExporter().parse(exportGroup, {binary:true})], {type:'application/octet-stream'});
                 }
@@ -6280,6 +6328,10 @@ body.has-keychain-art #canvas-container {
                 const nameParts = [customerName, keychainName].filter(Boolean);
 
                 const stem = nameParts.join('_') || 'modelo_vetorizado';
+                if(silhouetteMode()) {
+                    const puzzle=exportGroup.userData.puzzle;
+                    return stem+'_silhueta_'+puzzle.count+'-pecas_'+puzzle.levels.length+'-cores'+(puzzleOptions.manual && puzzle.fitsEnder?'_Ender3V3SE':'_geometria')+'.3mf';
+                }
                 if (flatActive() && !document.getElementById('fileFold')?.open) return stem+'.3mf';
                 if (!flatActive()) return stem + '.stl';
                 const count = flatArt?.slots.length;
@@ -9121,8 +9173,37 @@ body.has-keychain-art #canvas-container {
                 // Semente fixa por combinação de opções: o mesmo desenho com as
                 // mesmas linhas/colunas/tamanho sempre gera o mesmo recorte de
                 // peças (reprodutível ao reabrir a página com os mesmos valores).
-                const seed = Math.round(boardW * 97 + boardH * 131 + rows * 1009 + cols * 5003 + tabAmpFrac * 100000);
+                const seed = Math.round((silhouetteMode()?puzzleOptions.size*228:boardW*97+boardH*131) + rows * 1009 + cols * 5003 + tabAmpFrac * 100000);
 
+                if(silhouetteMode()){
+                    const puzzle=cutPuzzle.build({kernel:solidKernel,image:cachedUploadedImage,stock:flatStock,
+                        width:puzzleOptions.size,cols,rows,amp:tabAmpFrac,gap:Math.max(.28,kerfMm),
+                        seed,base:Math.ceil(thickness*5)/5,step:puzzleOptions.step,limit:puzzleOptions.limit});
+                    puzzle.fitsEnder=puzzle.w<=(puzzle.levels.length>1?160.001:208.001) && puzzle.h<=208.001;
+                    exportGroup.userData.puzzle=puzzle;
+                    currentBaseMaterial=currentReliefMaterial=null;
+                    for(const [i,level] of puzzle.levels.entries()){
+                        const geometry=new THREE.BufferGeometry();
+                        geometry.setAttribute('position',new THREE.BufferAttribute(level.positions,3));
+                        geometry.setIndex(new THREE.BufferAttribute(level.indices,1));
+                        geometry.computeVertexNormals();
+                        const material=new THREE.MeshStandardMaterial({color:level.color.cor,roughness:.62,flatShading:true});
+                        const mesh=new THREE.Mesh(geometry,material);
+                        mesh.userData.materialRole=i?'relief':'base';
+                        exportGroup.add(mesh);
+                    }
+                    // Realce da linha de corte apenas na visualização, fora da malha para produção.
+                    const edge=new THREE.LineBasicMaterial({color:0x381f11,transparent:true,opacity:.55,depthWrite:false});
+                    for(const loop of puzzle.loops){
+                        const points=loop.map(([x,y])=>new THREE.Vector3(x,y,puzzle.base+.012));
+                        points.push(points[0]);
+                        visualGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),edge));
+                    }
+                    delete puzzle.loops;
+                    document.getElementById('pzPieceCountNote').textContent=puzzle.count+' peças após o recorte';
+                    finishPuzzle(resetCamera);
+                    return;
+                }
                 const pieces = buildPuzzlePieces(rows, cols, boardW, boardH, tabAmpFrac, kerfMm, seed);
                 const raster = processPuzzleImageRaster(cachedUploadedImage, thresholdVal, boardW, boardH, rows, cols);
                 updatePuzzleMaskPreview(raster);
@@ -9263,6 +9344,10 @@ body.has-keychain-art #canvas-container {
                     addBatchedMesh(reliefRaisedShapes, reliefHeight + RELIEF_BASE_OVERLAP_MM, thickness - RELIEF_BASE_OVERLAP_MM, reliefMaterial, 'relief');
                 }
 
+                finishPuzzle(resetCamera);
+            }
+
+            function finishPuzzle(resetCamera) {
                 mainWrapper.position.set(0, 0, 0);
                 // Sem fator de escala extra: as peças já nascem no tamanho real em mm.
                 mainWrapper.scale.set(1, 1, 1);
@@ -9284,7 +9369,8 @@ body.has-keychain-art #canvas-container {
                 if (resetCamera && !coinEnabled && !box.isEmpty()) {
                     resetToDefaultCameraView();
                     const size = box.getSize(new THREE.Vector3());
-                    const distance = 1.32 * Math.max(size.x, size.y) /
+                    const frame=silhouetteMode() && mobileLayoutQuery.matches ? 1.5 : 1.32;
+                    const distance = frame * Math.max(size.x, size.y) /
                         (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) + size.z;
                     controls.maxDistance = Math.max(controls.maxDistance, distance * 1.5);
                     controls.target.set(0, 0, center.z);
@@ -9325,7 +9411,7 @@ body.has-keychain-art #canvas-container {
             function getCurrentOrderTotal() {
                 if (!canOrderModel()) return 0;
                 const qty = Math.max(1, parseInt(document.getElementById('orderQtyInput')?.value, 10) || 1);
-                const isNfc = productMode !== 'lipbalm' && !!document.getElementById('nfcToggle')?.checked;
+                const isNfc = isKeychain() && !!document.getElementById('nfcToggle')?.checked;
                 return calculateMultiUnitPrice(qty, lastUnitSellPrice, isNfc, lastLaborSellPrice).totalPrice;
             }
 
@@ -9357,7 +9443,7 @@ body.has-keychain-art #canvas-container {
             }
 
             function applyFilamentColors() {
-                if (flatActive()) return;
+                if (flatActive() || silhouetteMode()) return;
                 // Atualiza a cor dos materiais já em cena, sem precisar reconstruir
                 // a geometria.
                 const baseColor = visualPreviewColors.base || selectedBaseColor || (productMode === 'lipbalm' ? 0xffffff : 0xe0e0e0);
@@ -9580,8 +9666,9 @@ body.has-keychain-art #canvas-container {
                     ? baseFilament
                     : getSelectedFilament('relief');
 
-                const basePriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(baseFilament);
-                const reliefPriceKg = flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(reliefFilament);
+                const tiers=exportGroup?.userData.puzzle?.levels;
+                const basePriceKg = tiers ? getFilamentPricePerKg(tiers[0].color) : flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(baseFilament);
+                const reliefPriceKg = tiers ? Math.max(...tiers.map(t=>getFilamentPricePerKg(t.color))) : flatActive() ? DEFAULT_PRICE_PER_KG : getFilamentPricePerKg(reliefFilament);
 
                 const targetSizeMm = parseFloat(document.getElementById('sizeInput').value) || REFERENCE_SIZE_MM;
                 const pricingBaseVolumeMm3 = lastBaseVolumeMm3;
@@ -9589,9 +9676,10 @@ body.has-keychain-art #canvas-container {
 
                 const baseCost = pricingBaseVolumeMm3 * costPerMm3ForPricePerKg(basePriceKg);
                 const reliefCost = pricingReliefVolumeMm3 * costPerMm3ForPricePerKg(reliefPriceKg);
-                const materialCost = baseCost + reliefCost;
+                const materialCost = tiers ? tiers.reduce((cost,t)=>
+                    cost+t.volume*costPerMm3ForPricePerKg(getFilamentPricePerKg(t.color)),0) : baseCost + reliefCost;
                 const palette = flatActive() ? (flatArt ? flatColors(flatArt) : []) : [];
-                const colorChanges = flatActive() ? Math.max(0, palette.length - 1)
+                const colorChanges = tiers ? tiers.length-1 : flatActive() ? Math.max(0, palette.length - 1)
                     : Number(lastBaseVolumeMm3 > 0 && lastReliefVolumeMm3 > 0 &&
                         !!currentBaseMaterial && !!currentReliefMaterial &&
                         !currentBaseMaterial.color.equals(currentReliefMaterial.color));
@@ -9612,7 +9700,10 @@ body.has-keychain-art #canvas-container {
                 const faceMinutes=fit && flatActive() ? fit.area/(60*10*(fine?0.22:0.32))
                     + fit.edgeLength/330 + colorChanges*(fine?27:11)*(fine?0.12:0.2)/layer : 0;
                 const bodyHours=totalVolumeCm3/PRINT_RATE_CM3_PER_HOUR;
-                const normalHours=fit ? Math.max(standardTime,bodyHours+faceMinutes/60) : standardTime;
+                // Com a mesma arte de 150 mm, 12 → 44 peças acrescentaram 55 min
+                // no OrcaSlicer. Reserve 1,8 min por peça adicional no recorte.
+                const extraPuzzleTime=tiers ? Math.max(0,exportGroup.userData.puzzle.count-12)*1.8/60 : 0;
+                const normalHours=fit ? Math.max(standardTime,bodyHours+faceMinutes/60) : standardTime+extraPuzzleTime;
                 // Ender 0,2 mm, camadas de 0,12. Referências no Orca com NFC:
                 // 51 mm ≈ 110 min, 70 mm ≈ 165 min, 84 mm ≈ 216 min.
                 const fineHours=flatActive() ? bodyHours*2.25+faceMinutes/60+0.45 : bodyHours*3+colorChanges*0.15;
@@ -9625,7 +9716,7 @@ body.has-keychain-art #canvas-container {
                 const wearCost = printTimeHours * PRINTER_DEPRECIATION_PER_HOUR;
 
                 // Cada chaveiro com NFC leva sua própria etiqueta.
-                const isNfc = document.getElementById('nfcToggle').checked;
+                const isNfc = isKeychain() && document.getElementById('nfcToggle').checked;
                 const nfcTagCost = isNfc ? NFC_TAG_COST : 0;
 
                 // Mão de obra/embalagem NÃO entra no custo por peça: é um custo do
@@ -9735,7 +9826,7 @@ body.has-keychain-art #canvas-container {
                 }
                 if (qtyRange) qtyRange.value = qty;
 
-                const isNfc = document.getElementById('nfcToggle').checked;
+                const isNfc = isKeychain() && document.getElementById('nfcToggle').checked;
                 const result = calculateMultiUnitPrice(qty, lastUnitSellPrice, isNfc, lastLaborSellPrice);
 
                 const discountEl = document.getElementById('budgetDiscount');
@@ -10739,7 +10830,8 @@ body.has-keychain-art #canvas-container {
                     const notes = orderExtraNotes ? orderExtraNotes.value.trim() : '';
 
                     const flatPalette = flatActive() && flatArt ? flatColors(flatArt) : null;
-                    const corBase = flatPalette ? flatPalette.at(-1).nome : getColorNameForOrder('base');
+                    const puzzle=exportGroup?.userData.puzzle;
+                    const corBase = puzzle ? puzzle.levels[0].color.nome : flatPalette ? flatPalette.at(-1).nome : getColorNameForOrder('base');
                     const corRelevo = getColorNameForOrder('relief');
 
                     const linhas = [
@@ -10749,6 +10841,7 @@ body.has-keychain-art #canvas-container {
                         `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : flatActive() ? 'Chaveiro liso personalizado' : 'Chaveiro em relevo personalizado'}`,
                         `Imagem/arquivo: ${fileName && fileName !== 'Nenhum arquivo selecionado' ? fileName : 'a enviar'}`,
                         `Quantidade: ${qty}`,
+                        puzzle ? `Silhueta: ${puzzle.count} peças · ${puzzle.w.toFixed(1)} × ${puzzle.h.toFixed(1)} mm` :
                         isPuzzle
                             ? `Tamanho do tabuleiro: ${document.getElementById('pzWidthInput')?.value ?? '?'} x ${document.getElementById('pzHeightInput')?.value ?? '?'} mm (${document.getElementById('pzColsInput')?.value ?? '?'}x${document.getElementById('pzRowsInput')?.value ?? '?'} peças)`
                             : isLipbalm
@@ -10761,8 +10854,11 @@ body.has-keychain-art #canvas-container {
 
                     if (flatPalette && catalogStatus) linhas.push('Cores da prévia sujeitas a confirmação.');
                     if (flatPalette) linhas.push('Cores da frente: ' + flatPalette.map(f => f.nome).join(' → '));
-                    else if (!isLipbalm) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
-                    if (isPuzzle) {
+                    else if (!isLipbalm && !puzzle) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
+                    if (puzzle) {
+                        linhas.push('Cores e alturas do topo: '+puzzle.levels.map(t=>displayColorName(t.color.nome)+' ('+t.top.toFixed(1)+' mm)').join(' → '));
+                        if(catalogStatus)linhas.push('Cores da prévia sujeitas a confirmação.');
+                    } else if (isPuzzle) {
                         linhas.push(
 
                             `Altura do relevo: ${document.getElementById('pzReliefHeightInput')?.value ?? ''} mm`,
@@ -11196,6 +11292,8 @@ body.has-keychain-art #canvas-container {
             window.NolliePainel?.personalizar({
                 get mode(){ return productMode },
                 get stock(){ return flatStock },
+                get stockNote(){ return catalogStatus },
+                puzzleOptions, silhouetteMode, updateCutPuzzle,
                 get image(){ return cachedUploadedImage },
                 get group(){ return exportGroup },
                 get controls(){ return controls },

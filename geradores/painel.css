@@ -579,3 +579,20 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
  body[data-generator] #ui-container:not(.panel-collapsed) ~ #canvas-container{inset:var(--nav-h) 0 var(--order-h) 49%}
  #bolinha.options-open #mascotDock{bottom:calc(var(--order-h) + 4px)}
 }
+/* Quebra-cabeça com recorte e níveis de cor */
+#ui-container .pzFormat{padding:4px 0 10px}
+#ui-container .pzFormat .choiceRow{display:grid;grid-template-columns:1fr 1.35fr;gap:6px}
+#ui-container .pzFormat .pictureChoice{min-height:62px;padding:5px}
+#ui-container .pzFormat .field-note{text-align:center;margin:7px 0 0}
+#ui-container .pzHeading{font:600 17px Fredoka;color:var(--sea);text-align:center;padding:10px 0}
+#ui-container .pzLimit{display:flex;align-items:center;gap:5px;font-weight:800;font-size:13px}
+#ui-container .pzLimit button,#ui-container .pzLevel button{font:800 13px Nunito;color:var(--ink);min-height:35px;padding:3px 6px;border-radius:10px;background:#faf0d8;border:1px solid var(--stroke);cursor:pointer;flex:1}
+#ui-container .pzLevel button{font-size:18px;min-width:30px}
+#ui-container .pzLimit [aria-pressed=true],#ui-container .pzLevel button:hover:enabled{color:white;background:var(--sea)}
+#ui-container :is(.pzLimit,.pzLevel) button:disabled{opacity:.35;cursor:default}
+#ui-container .pzLevel{display:grid;align-items:center;grid-template-columns:18px 12px 18px minmax(0,1fr) auto auto;gap:5px;border-top:1px solid var(--stroke);padding:8px 0}
+#ui-container .pzName{grid-column:1/-1;color:var(--sea);font:800 13px Nunito}
+#ui-container .pzSwatch{width:18px;height:18px;display:block;border:1px solid #452e1b33;border-radius:50%}
+#ui-container :is(.pzColors,.pzFile) select{min-width:0;margin:0;padding:6px;font:700 14px Nunito;width:100%;background:white;color:var(--ink);border:1px solid var(--stroke);border-radius:9px;min-height:36px}
+#ui-container .pzDepth,#ui-container .pzFile label{display:grid;font:800 14px Nunito;gap:5px;margin:9px 0}
+#ui-container .pzColors .field-note,#ui-container .pzFile .field-note{margin:9px 0}

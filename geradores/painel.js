@@ -32,6 +32,7 @@ function emblem(type){
   grid:'<rect x="11" y="4" width="34" height="28" rx="3" class="paper"/><path d="M28 4v28M11 18h34"/>',
   columns:'<rect x="11" y="4" width="34" height="28" rx="3" class="paper"/><path class="shell" d="M22 4h12v28H22z"/>',
   rows:'<rect x="11" y="4" width="34" height="28" rx="3" class="paper"/><path class="shell" d="M11 13h34v10H11z"/>',
+  silhouette:'<path d="M10 4q8 1 11 6 7-2 14 0 3-5 11-6l-2 15Q49 33 28 33T12 19Z" fill="#edb558"/><path d="M28 9v7a4 4 0 1 0 0 7v10M12 20h5a3 3 0 1 1 6 0h5m4 0h12"/><circle cx="38" cy="14" r="2.7" fill="#ef7243"/>',
   puzzle:'<path class="shell" d="M12 10h10a6 6 0 1 1 12 0h10v7a5 5 0 1 0 0 8v7H12z"/>',
   ball:'<circle cx="28" cy="21" r="13" class="shell"/><rect x="24" y="4" width="8" height="4" class="paper"/><path d="M15 20l6 4 7-5 7 5 6-4"/>',
   arch:'<path class="shell" d="M13 33a15 15 0 1 1 30 0"/><path d="M21 18v-7l7-9 7 9v7z"/>',
@@ -395,8 +396,164 @@ for(const [id,icon,caption] of [
 decorate(get('pzScaleSelect').previousElementSibling,'grid','Multiplicar peças')
 decorate(get('lbRingPositionSelect').previousElementSibling,'pos','Onde prender')
 
+// O corte é independente do chaveiro liso e conserva o modo retangular.
+const pzConfig=app.puzzleOptions
+const format=el('div','pzFormat')
+// Medida única no recorte para preservar as proporções da silhueta.
+const sides=['pzWidthInput','pzHeightInput'].flatMap(id=>{
+ const slider=get(id).closest('.slider-container')
+ return [slider.previousElementSibling,slider]
+})
+const extent=el('div','pzExtent')
+const caption=el('label','field-label','Maior lado')
+caption.htmlFor='pzLongest'
+decorate(caption,'medida')
+const slider=el('div','slider-container')
+const length=el('input',''),number=el('input','slider-val-input')
+length.type='range';length.id='pzLongest'
+number.type='number';number.setAttribute('aria-label','Maior lado em milímetros')
+for(const input of [length,number]){
+ input.min=50;input.max=300;input.step=5;input.value=pzConfig.size
+ input.onchange=()=>{
+    length.value=number.value=input.value||pzConfig.size
+    number.value=length.value
+    pzConfig.size=+length.value
+    app.updateCutPuzzle(true)
+ }
+}
+length.oninput=()=>{number.value=length.value}
+const reset=el('button','reset-field-btn','↺')
+reset.type='button';reset.title='Restaurar tamanho'
+reset.onclick=e=>{e.stopPropagation();length.value=150;length.dispatchEvent(new Event('change',{bubbles:true}))}
+slider.append(length,number,el('span','unit-label','mm'),reset)
+const measured=el('p','field-note')
+const fitWarning=el('p','artMessage','Neste tamanho, o arquivo vem sem o perfil da Ender. Reduza o tamanho para incluir as pausas para troca de cor.')
+fitWarning.hidden=true
+extent.append(caption,slider,measured,fitWarning)
+sides[0].before(extent)
+const formats=el('div','choiceRow')
+const cutInfo=el('p','field-note')
+cutInfo.setAttribute('aria-live','polite')
+const rectangle=choice('grid','Retangular',()=>changeShape(false))
+const contour=choice('silhouette','Silhueta · até 4 cores',()=>changeShape(true))
+contour.id='pzSilhouette'
+rectangle.id='pzRectangle'
+formats.append(rectangle,contour)
+format.append(formats,cutInfo)
+zone.prepend(format)
+const puzzleColors=el('div','pzColors')
+const paletteHeading=el('div','pzHeading','Cores da silhueta')
+paletteHeading.prepend(emblem('cores'))
+const limits=el('div','pzLimit')
+const mapping=el('div','pzLevels')
+const colorTip=el('p','field-note')
+const limitLabel=el('span','','Usar até')
+limits.append(limitLabel)
+for(const n of [2,3,4]){
+ const btn=el('button','',n+' cores')
+ btn.type='button';btn.dataset.limit=n
+ btn.onclick=()=>{if(pzConfig.limit!==n){pzConfig.limit=n;app.updateCutPuzzle();updatePuzzlePanel()}}
+ limits.append(btn)
+}
+const step=el('select','')
+step.id='pzColorStep'
+for(const [mm,label] of [[.2,'Sutil'],[.4,'Médio'],[.6,'Marcado']])step.add(new Option(label,mm,false,mm===pzConfig.step))
+step.onchange=()=>{pzConfig.step=Number(step.value);app.updateCutPuzzle()}
+const depth=el('label','pzDepth','Relevo entre cores')
+depth.append(step)
+puzzleColors.append(paletteHeading,limits,colorTip,mapping,depth)
+colorArea.append(puzzleColors)
+const manufacturing=el('div','pzFile')
+const fileType=el('select','')
+fileType.add(new Option('Ender-3 V3 SE · 0,4 mm · M600','manual'))
+fileType.add(new Option('Só geometria · 3MF','plain'))
+fileType.onchange=()=>{pzConfig.manual=fileType.value==='manual';updatePuzzlePanel()}
+const fileLabel=el('label','','Projeto 3MF')
+fileLabel.append(fileType)
+const instructions=el('p','field-note')
+manufacturing.append(fileLabel,instructions)
+tech.append(manufacturing)
+let displayedPuzzle
+function changeShape(cut){
+ if(cut===pzConfig.cut)return
+ pzConfig.cut=cut
+ app.updateCutPuzzle(true)
+ updatePuzzlePanel()
+}
+function updatePuzzlePanel(){
+ const active=app.mode==='puzzle',cut=app.silhouetteMode()
+ format.hidden=!active
+ extent.hidden=!cut
+ for(const node of sides)node.hidden=cut
+ rectangle.setAttribute('aria-pressed',String(!cut))
+ contour.setAttribute('aria-pressed',String(cut))
+ pieceDraw.hidden=!active||cut
+ intro.hidden=flatActive()||cut
+ puzzleColors.hidden=manufacturing.hidden=!cut
+ standard.hidden=stl.hidden=flatActive()||cut
+ updateDownload()
+ if(!cut){cutInfo.hidden=true;displayedPuzzle=undefined;mapping.replaceChildren();return}
+ const p=hasModel()?app.group?.userData?.puzzle:null
+ cutInfo.hidden=false
+ cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):'Use um PNG transparente ou uma arte com fundo liso.'
+ measured.textContent=p?cutInfo.textContent:'A proporção da arte será mantida.'
+ for(const b of limits.querySelectorAll('button')){
+    b.disabled=+b.dataset.limit>app.stock.length
+    b.setAttribute('aria-pressed',String(+b.dataset.limit===Math.min(app.stock.length,pzConfig.limit)))
+ }
+ fitWarning.hidden=!p||p.fitsEnder||!pzConfig.manual
+ fileType.disabled=!!p&&!p.fitsEnder
+ fileType.value=fileType.disabled||!pzConfig.manual?'plain':'manual'
+ const manual=fileType.value==='manual'
+ const swaps=p?p.levels.length-1:0
+ const order=p?p.levels.map(t=>t.color.nome+' até '+t.top.toFixed(1).replace('.',',')+' mm').join(' → '):''
+ instructions.textContent=(manual?'Abra como projeto no OrcaSlicer, com camadas de 0,20 mm. '+(p?swaps+' troca'+(swaps===1?'':'s')+' por altura. ':'')
+    : (fileType.disabled?'A peça excede o espaço reservado na Ender. ':'')+'Configure as trocas no seu fatiador. ')+order
+ if(!p&&app.image&&get('meshState').dataset.state!=='error'&&displayedPuzzle){
+    mapping.inert=true
+    return
+ }
+ mapping.inert=false
+ if(displayedPuzzle===p)return
+ displayedPuzzle=p
+ colorTip.textContent=(!p?'Envie a imagem para ajustar as cores.':p.levels.length===1?'A arte tem uma cor.':'Da base ao topo. Use as setas para mudar a ordem.')+' '+(app.stockNote||'')
+ mapping.replaceChildren()
+ depth.hidden=!p||p.levels.length<2
+ if(!p)return
+ for(const [i,t] of p.levels.entries()){
+   const row=el('div','pzLevel')
+   const title=el('span','pzName',i===0?'Base':i===p.levels.length-1?'Topo':'Nível '+(i+1))
+   const sample=el('span','pzSwatch')
+   sample.style.backgroundColor='rgb('+t.rgb.join(',')+')'
+   sample.title='Cor na imagem'
+   const mapped=el('span','pzSwatch')
+   mapped.style.backgroundColor=t.color.cor
+   const select=el('select','')
+   select.setAttribute('aria-label','Cor · '+title.textContent)
+   app.stock.forEach((c,index)=>select.add(new Option(c.nome,index,false,c.cor===t.color.cor)))
+   select.onchange=()=>{
+      const slots=p.art.slots,index=slots.indexOf(+select.value)
+      if(index>=0)slots[index]=slots[t.slot]
+      slots[t.slot]=+select.value
+      app.updateCutPuzzle()
+   }
+   row.append(title,sample,el('span','','→'),mapped,select)
+   for(const d of [-1,1]){
+      const move=el('button','',d<0?'↑':'↓')
+      move.type='button';move.disabled=i+d<0||i+d>=p.levels.length
+      move.setAttribute('aria-label',t.color.nome+(d<0?' mais perto da base':' mais perto do topo'))
+      move.onclick=()=>{
+          const to=i+d
+          p.order[i]=p.order[to];p.order[to]=t.slot
+          app.updateCutPuzzle()
+      }
+      row.append(move)
+   }
+   mapping.append(row)
+ }
+}
 function updateDownload(){
- get('downloadBtn').querySelector('.lbl').textContent=tech.open?(flatActive()?'Baixar 3MF':'Baixar STL'):'Baixar arquivo'
+ get('downloadBtn').querySelector('.lbl').textContent=tech.open?((flatActive()||app.silhouetteMode())?'Baixar 3MF':'Baixar STL'):'Baixar arquivo'
 }
 function syncMode(){
  const key=isKeychain(),flat=flatActive(),lip=app.mode==='lipbalm'
@@ -437,6 +594,7 @@ function refresh(){
     lastArt=img;lastBlocked=false
   }
   quickCoin.disabled=!hasModel();
+  updatePuzzlePanel();
   if(!app.image){lastArt=null;thumb.hidden=true;label.textContent='Escolher imagem'}else{thumb.hidden=false;label.textContent='Trocar imagem'}
   const blocked=get('detailCheck').hasAttribute('data-blocked')&&!get('detailCheck').hidden;
   ui.classList.toggle('needsSize',blocked);
