@@ -429,20 +429,36 @@ slider.append(length,number,el('span','unit-label','mm'),reset)
 const measured=el('p','field-note')
 const fitWarning=el('p','artMessage','Neste tamanho, o arquivo vem sem o perfil da Ender. Reduza o tamanho para incluir as pausas para troca de cor.')
 fitWarning.hidden=true
-extent.append(caption,slider,measured,fitWarning)
+extent.append(caption,slider)
 sides[0].before(extent)
 const formats=el('div','choiceRow')
 const cutInfo=el('p','field-note')
 cutInfo.setAttribute('aria-live','polite')
 const rectangle=choice('grid','Retangular',()=>changeShape(false))
-const contour=choice('silhouette','Silhueta · até 4 cores',()=>changeShape(true))
+const contour=choice('silhouette','Silhueta',()=>changeShape(true))
 contour.id='pzSilhouette'
 rectangle.id='pzRectangle'
 formats.append(rectangle,contour)
-format.append(formats,cutInfo)
+const styles=el('div','pzLimit pzStyles')
+const layeredButton=el('button','','Até 4 cores')
+const classicButton=el('button','','Relevo clássico')
+layeredButton.id='pzLayered';classicButton.id='pzClassic'
+for(const b of [layeredButton,classicButton]){
+ b.type='button'
+ b.onclick=()=>{
+    pzConfig.classic=b===classicButton
+    app.updateCutPuzzle()
+    updatePuzzlePanel()
+ }
+ styles.append(b)
+}
+format.append(formats,styles,cutInfo)
+const gridSummary=el('div','pzSummary')
+gridSummary.append(measured,fitWarning)
+get('pzColsInput').closest('.slider-container').previousElementSibling.before(gridSummary)
 zone.prepend(format)
 const puzzleColors=el('div','pzColors')
-const paletteHeading=el('div','pzHeading','Cores da silhueta')
+const paletteHeading=el('div','pzHeading','Cores por altura')
 paletteHeading.prepend(emblem('cores'))
 const limits=el('div','pzLimit')
 const mapping=el('div','pzLevels')
@@ -481,33 +497,45 @@ function changeShape(cut){
  updatePuzzlePanel()
 }
 function updatePuzzlePanel(){
- const active=app.mode==='puzzle',cut=app.silhouetteMode()
+ const active=app.mode==='puzzle',cut=app.silhouetteMode(),layered=app.layeredPuzzle()
  format.hidden=!active
  extent.hidden=!cut
  for(const node of sides)node.hidden=cut
  rectangle.setAttribute('aria-pressed',String(!cut))
  contour.setAttribute('aria-pressed',String(cut))
- pieceDraw.hidden=!active||cut
- intro.hidden=flatActive()||cut
- puzzleColors.hidden=manufacturing.hidden=!cut
- standard.hidden=stl.hidden=flatActive()||cut
+ styles.hidden=cut
+ classicButton.setAttribute('aria-pressed',String(!layered))
+ layeredButton.setAttribute('aria-pressed',String(layered))
+ pieceDraw.hidden=!active||layered
+ intro.hidden=flatActive()||layered
+ puzzleColors.hidden=manufacturing.hidden=!layered
+ standard.hidden=stl.hidden=flatActive()||layered
  updateDownload()
- if(!cut){cutInfo.hidden=true;displayedPuzzle=undefined;mapping.replaceChildren();return}
- const p=hasModel()?app.group?.userData?.puzzle:null
- cutInfo.hidden=false
- cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):'Use um PNG transparente ou uma arte com fundo liso.'
- measured.textContent=p?cutInfo.textContent:'A proporção da arte será mantida.'
+ const p=active&&hasModel()?app.group?.userData?.puzzle:null
+ const grid=p||(active&&hasModel()?app.group?.userData?.puzzleFit:null)
+ const fine=grid?.nozzle===.2
+ const precision=fine?' · Alta precisão incluída no preço':''
+ cutInfo.hidden=!layered
+ cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):
+    cut?'Use um PNG transparente ou uma arte com fundo liso.':'A imagem inteira vai no retângulo. Escolha as cores na aba Cores.'
+ measured.textContent=grid?grid.count+' peças'+precision:cut?'A proporção da arte será mantida.':'Os limites acompanham o tamanho dos encaixes.'
+ fitWarning.hidden=!p||p.fitsEnder||!pzConfig.manual
+ if(!layered){
+    displayedPuzzle=undefined
+    if(mapping.childElementCount)mapping.replaceChildren()
+    return
+ }
  for(const b of limits.querySelectorAll('button')){
     b.disabled=+b.dataset.limit>app.stock.length
     b.setAttribute('aria-pressed',String(+b.dataset.limit===Math.min(app.stock.length,pzConfig.limit)))
  }
- fitWarning.hidden=!p||p.fitsEnder||!pzConfig.manual
+ fileType.options[0].textContent='Ender-3 V3 SE · '+(fine?'0,2':'0,4')+' mm · M600'
  fileType.disabled=!!p&&!p.fitsEnder
  fileType.value=fileType.disabled||!pzConfig.manual?'plain':'manual'
  const manual=fileType.value==='manual'
  const swaps=p?p.levels.length-1:0
  const order=p?p.levels.map(t=>t.color.nome+' até '+t.top.toFixed(1).replace('.',',')+' mm').join(' → '):''
- instructions.textContent=(manual?'Abra como projeto no OrcaSlicer, com camadas de 0,20 mm. '+(p?swaps+' troca'+(swaps===1?'':'s')+' por altura. ':'')
+ instructions.textContent=(manual?(fine?'Use o bico de 0,2 mm. ':'')+'Abra como projeto no OrcaSlicer, com camadas de '+(fine?'0,10':'0,20')+' mm. '+(p?swaps+' troca'+(swaps===1?'':'s')+' por altura. ':'')
     : (fileType.disabled?'A peça excede o espaço reservado na Ender. ':'')+'Configure as trocas no seu fatiador. ')+order
  if(!p&&app.image&&get('meshState').dataset.state!=='error'&&displayedPuzzle){
     mapping.inert=true
@@ -523,6 +551,7 @@ function updatePuzzlePanel(){
  for(const [i,t] of p.levels.entries()){
    const row=el('div','pzLevel')
    const title=el('span','pzName',i===0?'Base':i===p.levels.length-1?'Topo':'Nível '+(i+1))
+   title.append(el('span','pzHeight',t.top.toFixed(1).replace('.',',')+' mm'))
    const sample=el('span','pzSwatch')
    sample.style.backgroundColor='rgb('+t.rgb.join(',')+')'
    sample.title='Cor na imagem'
@@ -553,7 +582,7 @@ function updatePuzzlePanel(){
  }
 }
 function updateDownload(){
- get('downloadBtn').querySelector('.lbl').textContent=tech.open?((flatActive()||app.silhouetteMode())?'Baixar 3MF':'Baixar STL'):'Baixar arquivo'
+ get('downloadBtn').querySelector('.lbl').textContent=tech.open?((flatActive()||app.layeredPuzzle())?'Baixar 3MF':'Baixar STL'):'Baixar arquivo'
 }
 function syncMode(){
  const key=isKeychain(),flat=flatActive(),lip=app.mode==='lipbalm'

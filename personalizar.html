@@ -1267,9 +1267,9 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
-<link rel="stylesheet" href="geradores/painel.css?v=recorte17">
-<script defer src="geradores/quebra-silhueta.js?v=recorte17"></script>
-<script defer src="geradores/painel.js?v=recorte17"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=pecas18">
+<script defer src="geradores/quebra-silhueta.js?v=pecas18"></script>
+<script defer src="geradores/painel.js?v=pecas18"></script>
 </head>
     <body>
         <script>
@@ -4001,12 +4001,12 @@ body.has-keychain-art #canvas-container {
             function modeForLocation() { return generatorRoutes.get(location.hash) || 'relevo'; }
             let productMode = modeForLocation();
             const cutPuzzle = window.NolliePuzzle?.({contours, flatPolygons, flatRegions, flatBorder, buildPuzzlePieces});
-            const puzzleOptions = {cut:false, limit:4, step:.4, size:150, manual:true};
+            const puzzleOptions = {cut:false, classic:false, limit:4, step:.4, size:150, manual:true};
             function silhouetteMode(){ return productMode==='puzzle' && puzzleOptions.cut; }
+            function layeredPuzzle(){ return productMode==='puzzle' && (puzzleOptions.cut||!puzzleOptions.classic); }
             function updateCutPuzzle(reset=false){
                 if(productMode!=='puzzle')return;
-                updatePuzzlePieceCountNote();
-                updatePuzzleScaleOptionsText();
+                syncPuzzleLimits();
                 clearTimeout(debounceTimer);
                 if(cachedUploadedImage)runHeavyWithLoading('Recortando peças…',()=>createPuzzleModel(reset));
             }
@@ -4078,11 +4078,11 @@ body.has-keychain-art #canvas-container {
                 setTimeout(async () => {
                     try {
                         if (revision !== renderRevision) return;
-                        if (silhouetteMode() && !cutPuzzle) {
-                            showModelError('Não consegui carregar o recorte. Recarregue a página ou use o formato retangular.');
+                        if (productMode==='puzzle' && !cutPuzzle) {
+                            showModelError('Não consegui carregar os encaixes. Recarregue a página.');
                             return;
                         }
-                        if (!solidKernel && (silhouetteMode() || flatActive() || (isKeychain() && document.getElementById('ringToggle').checked))) {
+                        if (!solidKernel && (layeredPuzzle() || flatActive() || (isKeychain() && document.getElementById('ringToggle').checked))) {
                             await loadSolidKernel();
                         }
                         if (revision !== renderRevision) return;
@@ -4101,7 +4101,7 @@ body.has-keychain-art #canvas-container {
                             return;
                         }
                         if (!(error instanceof RingPlacementError)) console.error(error);
-                        if (error instanceof WebAssembly.RuntimeError && (isKeychain() || silhouetteMode())) solidKernel = kernelRequest = null;
+                        if (error instanceof WebAssembly.RuntimeError && (isKeychain() || layeredPuzzle())) solidKernel = kernelRequest = null;
                         showModelError(error instanceof RingPlacementError ? error.message : isKeychain() && !solidKernel
                             ? 'Não foi possível carregar a geometria do chaveiro. Confira a conexão e escolha a imagem de novo.'
                             : 'Não foi possível gerar o modelo. Tente uma imagem JPG ou PNG com menos detalhes.');
@@ -4776,114 +4776,73 @@ body.has-keychain-art #canvas-container {
             });
 
             // Sliders do quebra-cabeça: mesmo padrão simples do porta-batom.
-            function updatePuzzlePieceCountNote() {
-                const rows = document.getElementById('pzRowsInput').value;
-                const cols = document.getElementById('pzColsInput').value;
-                const note = document.getElementById('pzPieceCountNote');
-                if (note && silhouetteMode()) { note.textContent = cols+' colunas × '+rows+' linhas antes do recorte'; return; }
-                if (note) note.textContent = `(${rows * cols} peças no total: ${cols} colunas x ${rows} linhas)`;
+            const pzValue = field => Number(document.getElementById('pz'+field+'Input').value);
+            const pzScale = document.getElementById('pzScaleSelect');
+            let pzBaseCols=pzValue('Cols'), pzBaseRows=pzValue('Rows');
+            const puzzleGap = () => Math.max(.28,pzValue('Kerf'));
+
+            // Vale também para números digitados, reset, mudança de arte e multiplicador.
+            function syncPuzzleLimits(){
+                if(productMode!=='puzzle'||!cutPuzzle)return;
+                const cut=silhouetteMode();
+                const args={image:cachedUploadedImage,limit:puzzleOptions.limit,stock:flatStock,
+                    width:cut?puzzleOptions.size:pzValue('Width'),height:cut?0:pzValue('Height')};
+                let w=args.width,h=args.height||w;
+                if(cut&&args.image){
+                    try{ ({w,h}=cutPuzzle.size(args)); }
+                    catch(error){
+                        // O caminho de geração mostra a mensagem e invalida a prévia.
+                        if(!(error instanceof cutPuzzle.ArtworkError)) throw error;
+                    }
+                }
+                const amp=pzValue('TabSize')/100,gap=puzzleGap();
+                const max=cutPuzzle.limits(w,h,amp,gap);
+                let clamped=false;
+                for(const field of ['Cols','Rows']){
+                    const range=document.getElementById('pz'+field+'Input');
+                    const num=document.getElementById('pz'+field+'Val');
+                    const requested=Number(range.value),limit=Math.max(2,field==='Cols'?max.cols:max.rows);
+                    range.max=num.max=limit;
+                    range.value=num.value=Math.min(requested,limit);
+                    clamped ||= requested>limit;
+                }
+                const cols=pzValue('Cols'),rows=pzValue('Rows');
+                if(clamped || pzBaseCols*Number(pzScale.value)!==cols || pzBaseRows*Number(pzScale.value)!==rows){
+                    pzBaseCols=cols;pzBaseRows=rows;pzScale.value='1';
+                }
+                for(const opt of pzScale.options){
+                    const f=Number(opt.value), c=pzBaseCols*f,r=pzBaseRows*f;
+                    opt.disabled=c>max.cols||r>max.rows;
+                    opt.textContent=f+'× · '+c+' × '+r+(opt.disabled?' · excede o limite':cut?'':' · '+c*r+' peças');
+                }
+                document.getElementById('pzPieceCountNote').textContent=cut?
+                    cols+' colunas × '+rows+' linhas antes do recorte':cols*rows+' peças';
+                const note=document.getElementById('pzScaleNote');
+                note.textContent=max.cols<2||max.rows<2?'Aumente o tamanho para formar os encaixes.':
+                    'Limite para estes encaixes · '+max.cols+' colunas × '+max.rows+' linhas'+(cut?' antes do recorte.':' ('+max.cols*max.rows+' peças).');
+                note.hidden=false;
             }
             [
                 'pzWidthInput', 'pzHeightInput', 'pzColsInput', 'pzRowsInput',
                 'pzTabSizeInput', 'pzKerfInput', 'pzThicknessInput', 'pzReliefHeightInput', 'pzThresholdInput'
             ].forEach(id => {
-                document.getElementById(id).addEventListener('input', (e) => {
-                    document.getElementById(id.replace('Input', 'Val')).value = e.target.value;
-                    if (id === 'pzRowsInput' || id === 'pzColsInput') { updatePuzzlePieceCountNote(); updatePuzzleScaleNote(); }
+                const input=document.getElementById(id);
+                input.addEventListener('input', () => {
+                    document.getElementById(id.replace('Input','Val')).value=input.value;
+                    syncPuzzleLimits();
+                    if(productMode==='puzzle')debouncedUpdate();
                 });
-                document.getElementById(id).addEventListener('change', applyUpdateOnRelease);
+                input.addEventListener('change',()=>updateCutPuzzle(['pzWidthInput','pzHeightInput'].includes(id)));
             });
-            updatePuzzlePieceCountNote();
-
-            // Escala proporcional de peças (1x1, 2x2, 3x3...): guarda a
-            // proporção base de colunas/linhas (a que estiver nos campos no
-            // momento em que o multiplicador é usado pela primeira vez) e, ao
-            // trocar o seletor, multiplica ambos os campos por esse fator —
-            // assim o formato do tabuleiro (colunas x linhas) fica preservado,
-            // só aumentando a quantidade de peças.
-            let pzBaseCols = parseInt(document.getElementById('pzColsInput').value, 10) || 4;
-            let pzBaseRows = parseInt(document.getElementById('pzRowsInput').value, 10) || 3;
-            const pzColsMax = parseInt(document.getElementById('pzColsInput').max, 10) || 36;
-            const pzRowsMax = parseInt(document.getElementById('pzRowsInput').max, 10) || 36;
-
-            // Atualiza o texto de cada opção do seletor de escala (1x1, 2x2...)
-            // com o número REAL de colunas/linhas que o tabuleiro atual vai
-            // ficar se aquele multiplicador for aplicado — em vez de valores
-            // fixos (que ficavam errados assim que a pessoa mexia nos campos
-            // de colunas/linhas ou subia uma imagem com outra proporção).
-            const pzScaleWords = { 1: 'padrão', 2: 'dobro', 3: 'triplo' };
-            function updatePuzzleScaleOptionsText() {
-                const select = document.getElementById('pzScaleSelect');
-                if (!select) return;
-                Array.from(select.options).forEach(opt => {
-                    const factor = parseInt(opt.value, 10);
-                    if (!factor) return;
-                    const cols = Math.min(pzColsMax, Math.max(2, Math.round(pzBaseCols * factor)));
-                    const rows = Math.min(pzRowsMax, Math.max(2, Math.round(pzBaseRows * factor)));
-                    const word = pzScaleWords[factor];
-                    const total = cols * rows;
-                    if(silhouetteMode()){opt.textContent = factor+'× · '+cols+' colunas × '+rows+' linhas';return;}
-                    opt.textContent = `${factor}x${factor} (${word ? word + ': ' : ''}${cols} colunas x ${rows} linhas — ${total} peças)`;
-                });
-                updatePuzzleScaleNote();
-            }
-
-            // Contador logo abaixo do seletor de escala: mostra quantas peças o
-            // tabuleiro tem agora (com colunas/linhas atuais) e quantas passará
-            // a ter se a escala selecionada no momento for aplicada — assim dá
-            // pra comparar antes de confirmar o multiplicador.
-            function updatePuzzleScaleNote() {
-                const note = document.getElementById('pzScaleNote');
-                const select = document.getElementById('pzScaleSelect');
-                if (!note || !select) return;
-                if(silhouetteMode()){note.textContent='A quantidade final depende do contorno.';return;}
-                const currentCols = parseInt(document.getElementById('pzColsInput').value, 10) || 0;
-                const currentRows = parseInt(document.getElementById('pzRowsInput').value, 10) || 0;
-                const currentTotal = currentCols * currentRows;
-                const factor = parseInt(select.value, 10) || 1;
-                const targetCols = Math.min(pzColsMax, Math.max(2, Math.round(pzBaseCols * factor)));
-                const targetRows = Math.min(pzRowsMax, Math.max(2, Math.round(pzBaseRows * factor)));
-                const targetTotal = targetCols * targetRows;
-                if (factor === 1 || targetTotal === currentTotal) {
-                    note.textContent = `Atualmente: ${currentTotal} peças no total.`;
-                } else {
-                    note.textContent = `Atualmente: ${currentTotal} peças. Em ${factor}x${factor}: ${targetTotal} peças.`;
+            pzScale.addEventListener('change',()=>{
+                const factor=Number(pzScale.value);
+                if(!pzScale.selectedOptions[0]?.disabled && Number.isInteger(factor) && factor>=1){
+                    document.getElementById('pzColsInput').value=pzBaseCols*factor;
+                    document.getElementById('pzRowsInput').value=pzBaseRows*factor;
                 }
-            }
-            updatePuzzleScaleOptionsText();
-
-            function applyPuzzleScale(factor) {
-                const cols = Math.min(pzColsMax, Math.max(2, pzBaseCols * factor));
-                const rows = Math.min(pzRowsMax, Math.max(2, pzBaseRows * factor));
-                const colsInput = document.getElementById('pzColsInput');
-                const rowsInput = document.getElementById('pzRowsInput');
-                colsInput.value = cols;
-                rowsInput.value = rows;
-                document.getElementById('pzColsVal').value = cols;
-                document.getElementById('pzRowsVal').value = rows;
-                updatePuzzlePieceCountNote();
-                updatePuzzleScaleNote();
-                applyUpdateOnRelease();
-            }
-
-            document.getElementById('pzScaleSelect').addEventListener('change', (e) => {
-                applyPuzzleScale(parseInt(e.target.value, 10) || 1);
+                updateCutPuzzle();
             });
-
-            // Se a pessoa ajustar colunas/linhas manualmente com o seletor de
-            // escala em "1x1", isso vira a nova base — assim o multiplicador
-            // continua funcionando de forma proporcional a partir do tabuleiro
-            // atual, em vez de sempre voltar para 4x3.
-            ['pzColsInput', 'pzRowsInput'].forEach(id => {
-                document.getElementById(id).addEventListener('change', () => {
-                    const scaleSelect = document.getElementById('pzScaleSelect');
-                    if (scaleSelect.value === '1') {
-                        pzBaseCols = parseInt(document.getElementById('pzColsInput').value, 10) || pzBaseCols;
-                        pzBaseRows = parseInt(document.getElementById('pzRowsInput').value, 10) || pzBaseRows;
-                        updatePuzzleScaleOptionsText();
-                    }
-                });
-            });
+            syncPuzzleLimits();
 
             // Adapta o tabuleiro e o número de peças do quebra-cabeça à
             // proporção (largura/altura) da imagem enviada. Sem isso, a imagem
@@ -4928,8 +4887,9 @@ body.has-keychain-art #canvas-container {
                 // Redistribui colunas/linhas mantendo (aprox.) o mesmo total de
                 // peças já configurado, mas no formato certo pra proporção real
                 // do tabuleiro (evita peças muito esticadas numa direção).
-                const colsMax = parseInt(colsInput.max, 10) || 36;
-                const rowsMax = parseInt(rowsInput.max, 10) || 36;
+                const colsMax = 36, rowsMax = 36;
+                colsInput.max=colsMax;
+                rowsInput.max=rowsMax;
                 const totalTarget = Math.max(6, (parseInt(colsInput.value, 10) || 4) * (parseInt(rowsInput.value, 10) || 3));
                 let cols = Math.round(Math.sqrt(totalTarget * (boardW / boardH)));
                 cols = Math.min(colsMax, Math.max(2, cols));
@@ -4940,7 +4900,6 @@ body.has-keychain-art #canvas-container {
                 rowsInput.value = rows;
                 document.getElementById('pzColsVal').value = cols;
                 document.getElementById('pzRowsVal').value = rows;
-                updatePuzzlePieceCountNote();
 
                 // Essa configuração vira a nova base do seletor de escala
                 // (1x/2x/3x...), e o seletor volta pra "1x1" pra refletir isso.
@@ -4948,7 +4907,7 @@ body.has-keychain-art #canvas-container {
                 pzBaseRows = rows;
                 const scaleSelect = document.getElementById('pzScaleSelect');
                 if (scaleSelect) scaleSelect.value = '1';
-                updatePuzzleScaleOptionsText();
+                syncPuzzleLimits();
             }
 
             document.getElementById('lbClosedBottomToggle').addEventListener('change', () => {
@@ -5064,7 +5023,7 @@ body.has-keychain-art #canvas-container {
                 if (sub) sub.textContent = isLipbalm
                     ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo ao redor do potinho.'
                     : isPuzzle
-                    ? 'Envie sua imagem em preto e branco — as partes pretas viram relevo em cima das peças do quebra-cabeça.'
+                    ? 'Combine até quatro cores por altura no retângulo ou na silhueta da sua arte.'
                     : flatActive()
                     ? 'Combine até 4 cores sem relevo. Se quiser, adicione NFC para compartilhar um link.'
                     : 'Escolha as cores da base e do desenho e ajuste a altura do relevo.';
@@ -5646,7 +5605,7 @@ body.has-keychain-art #canvas-container {
             function showArtworkFit(fit) {
                 const card=document.getElementById('detailCheck');
                 const preset=document.getElementById('stlOrcaPreset');
-                const fine=fit?.nozzle===0.2;
+                const fine=(fit||exportGroup?.userData.puzzleFit)?.nozzle===0.2;
                 const link=preset.querySelector('a');
                 link.href=fine?'nollie-ender-precisao.json':'nollie-ender-primeira-camada.json';
                 link.textContent=fine?'Baixar perfil para bico de 0,2 mm':'Baixar perfil de primeira camada lenta';
@@ -5673,8 +5632,14 @@ body.has-keychain-art #canvas-container {
                 input.dispatchEvent(new Event('input',{bubbles:true}));
                 input.dispatchEvent(new Event('change',{bubbles:true}));
             });
-            function canOrderModel(){
+            function canOrderModel(downloadOnly=false){
                 if(!hasModel())return false;
+                if(productMode==='puzzle'){
+                    const grid=layeredPuzzle()?exportGroup.userData.puzzle:exportGroup.userData.puzzleFit;
+                    return !!grid && (downloadOnly || grid.fitsEnder!==false) && grid.cols===pzValue('Cols') && grid.rows===pzValue('Rows') &&
+                        (silhouetteMode()?Math.abs(Math.max(grid.w,grid.h)-puzzleOptions.size)<.001:
+                            grid.w===pzValue('Width') && grid.h===pzValue('Height'));
+                }
                 if(!isKeychain())return true;
                 const fit=exportGroup.userData.fit;
                 return !!fit && !fit.blocked && fit.size===Number(document.getElementById('sizeInput').value);
@@ -5750,7 +5715,7 @@ body.has-keychain-art #canvas-container {
                 catalogStatus = !rows ? 'Prévia apenas. Consulte as cores com a equipe.'
                     : !rows.length ? 'Sem cores em estoque. Prévia apenas.' : '';
                 flatStock = filamentList.length ? filamentList : sampleColors;
-                if(silhouetteMode() && JSON.stringify(old)!==JSON.stringify(flatStock)){
+                if(layeredPuzzle() && JSON.stringify(old)!==JSON.stringify(flatStock)){
                     updateCutPuzzle();
                 }
                 const samples = document.getElementById('flatStock');
@@ -5797,12 +5762,12 @@ body.has-keychain-art #canvas-container {
             }
             function syncFlatControls() {
                 const flat = flatActive();
-                document.getElementById('standardColorGroup').hidden = flat || silhouetteMode();
+                document.getElementById('standardColorGroup').hidden = flat || layeredPuzzle();
                 imageGuide.innerHTML = flat
                     ? 'O automático remove fundos uniformes. Rente acompanha o contorno. Manter fundo preserva a imagem inteira.'
                     : originalImageGuide;
                 document.getElementById('flatOptions').hidden = !flat;
-                document.getElementById('stlOrcaPreset').hidden = flat || silhouetteMode();
+                document.getElementById('stlOrcaPreset').hidden = flat || layeredPuzzle();
                 if (isKeychain()) {
                     document.getElementById('keychainReliefGroup').style.display = flat ? 'none' : '';
                     document.getElementById('keychainBaseGroup').style.display = flat ? 'none' : '';
@@ -5815,7 +5780,7 @@ body.has-keychain-art #canvas-container {
                     loadSolidKernel().catch(error => console.error(error));
                 }
                 document.querySelector('#downloadBtn .lbl').textContent =
-                    document.getElementById('fileFold')?.open ? (flat || silhouetteMode() ? 'Baixar 3MF' : 'Baixar STL') : 'Baixar arquivo';
+                    document.getElementById('fileFold')?.open ? (flat || layeredPuzzle() ? 'Baixar 3MF' : 'Baixar STL') : 'Baixar arquivo';
                 syncKeychainRingHeight();
             }
             function reprocessFlatArtwork(event) {
@@ -6220,18 +6185,21 @@ body.has-keychain-art #canvas-container {
                 return profile;
             }
 
-            function puzzleEnderProfile(colors){
-                const profile=flatEnderProfile(colors,.2);
+            function puzzleEnderProfile(colors,nozzle){
+                const fine=nozzle===.2;
+                // Passo de 0,10 no bico fino para todos os patamares de cor
+                // coincidirem com uma camada, inclusive o degrau sutil de 0,20.
+                const profile=flatEnderProfile(colors,fine ? .1 : .2,nozzle);
                 // A peça sobe por faixas sólidas de uma única cor. O primeiro
                 // extrusor inicia a base, sem pausa na preparação da mesa.
                 Object.assign(profile,{
-                    initial_layer_line_width:'0.42', only_one_wall_first_layer:'0',
-                    prime_tower_width:'32', enable_prime_tower:colors.length>1?'1':'0',
-                    wipe_tower_x:['7'],wipe_tower_y:['16'],first_layer_print_sequence:['1'],
+                    layer_height:fine?'0.10':'0.20', initial_layer_line_width:fine?'0.22':'0.42', only_one_wall_first_layer:'0',
+                    wipe_tower_wall_type:'rectangle', prime_tower_width:fine?'50':'36', enable_prime_tower:colors.length>1?'1':'0',
+                    wipe_tower_x:['6'],wipe_tower_y:['6'],first_layer_print_sequence:['1'],
                     top_surface_pattern:'monotonic',brim_type:'no_brim',
                     change_filament_gcode:'{if layer_num > 0 and previous_extruder >= 0 and previous_extruder != next_extruder}\nM600\n{endif}'
                 });
-                profile.different_settings_to_system[0]+=';brim_type';
+                profile.different_settings_to_system[0]+=';brim_type;wipe_tower_wall_type';
                 return profile;
             }
             function makeColorFile(flat, manual, puzzle=false) {
@@ -6246,9 +6214,11 @@ body.has-keychain-art #canvas-container {
                     const vertices = [], triangles = [];
                     const fmt = v => Number(v.toFixed(6));
                     for (let p = 0; p < positions.length; p += 3) {
-                        const x=puzzle ? positions[p] : -positions[p];
+                        const turn=puzzle && manual && flat.turn;
+                        const x=turn?-positions[p+1]:puzzle ? positions[p] : -positions[p];
+                        const y=turn?positions[p]:positions[p+1];
                         const z=puzzle ? positions[p+2] : thickness-positions[p+2];
-                        vertices.push(`<vertex x="${fmt(x)}" y="${fmt(positions[p+1])}" z="${fmt(z)}"/>`);
+                        vertices.push(`<vertex x="${fmt(x)}" y="${fmt(y)}" z="${fmt(z)}"/>`);
                     }
                     for (let t = 0; t < indices.length; t += 3) {
                         triangles.push(`<triangle v1="${indices[t]}" v2="${indices[t+1]}" v3="${indices[t+2]}"/>`);
@@ -6262,17 +6232,18 @@ body.has-keychain-art #canvas-container {
                 if(manual){
                     let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
                     for(const {positions:p} of parts) for(let i=0;i<p.length;i+=3){
-                        const px=puzzle?p[i]:-p[i];
+                        const px=flat.turn?-p[i+1]:puzzle?p[i]:-p[i];
+                        const py=flat.turn?p[i]:p[i+1];
                         left=Math.min(left,px);right=Math.max(right,px);
-                        bottom=Math.min(bottom,p[i+1]);top=Math.max(top,p[i+1]);
+                        bottom=Math.min(bottom,py);top=Math.max(top,py);
                     }
-                    const x=colors.length===1?110:puzzle?133:Math.min(157,214-(right-left)/2);
+                    const x=colors.length===1?110:puzzle?(flat.nozzle===.2?139:134):Math.min(157,214-(right-left)/2);
                     position=' transform="1 0 0 0 1 0 0 0 1 '+(x-(left+right)/2)+' '+(110-(bottom+top)/2)+' 0"';
                 }
                 const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
                 const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="${puzzle?'Quebra-cabeça em silhueta':'Chaveiro de frente lisa'}"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
                 if (manual) {
-                    const profile = puzzle ? puzzleEnderProfile(colors) : flatEnderProfile(colors, layer, flat.nozzle);
+                    const profile = puzzle ? puzzleEnderProfile(colors,flat.nozzle) : flatEnderProfile(colors, layer, flat.nozzle);
                     entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
                     const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
                     entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?>
@@ -6287,11 +6258,11 @@ body.has-keychain-art #canvas-container {
             }
 
             function downloadSelectedModelFile() {
-                if (!hasModel()) throw Error('Aguarde a prévia atualizada antes de baixar.');
+                if (!hasModel() || (productMode==='puzzle'&&!canOrderModel(true))) throw Error('Aguarde a prévia atualizada antes de baixar.');
                 let blob;
-                if (silhouetteMode()) {
+                if (layeredPuzzle()) {
                     const p=exportGroup.userData.puzzle;
-                    const file=makeColorFile({parts:p.levels,colors:p.levels.map(t=>t.color)},puzzleOptions.manual && p.fitsEnder,true);
+                    const file=makeColorFile({parts:p.levels,turn:p.turn,nozzle:p.nozzle,colors:p.levels.map(t=>t.color)},puzzleOptions.manual && p.fitsEnder,true);
                     blob=new Blob([file],{type:'model/3mf'});
                 } else if (flatActive()) {
                     if (!solidKernel) throw Error('Aguarde o carregamento da frente lisa.');
@@ -6328,9 +6299,9 @@ body.has-keychain-art #canvas-container {
                 const nameParts = [customerName, keychainName].filter(Boolean);
 
                 const stem = nameParts.join('_') || 'modelo_vetorizado';
-                if(silhouetteMode()) {
+                if(layeredPuzzle()) {
                     const puzzle=exportGroup.userData.puzzle;
-                    return stem+'_silhueta_'+puzzle.count+'-pecas_'+puzzle.levels.length+'-cores'+(puzzleOptions.manual && puzzle.fitsEnder?'_Ender3V3SE':'_geometria')+'.3mf';
+                    return stem+(puzzle.rect?'_retangular_':'_silhueta_')+puzzle.count+'-pecas_'+puzzle.levels.length+'-cores'+(puzzleOptions.manual && puzzle.fitsEnder?'_Ender3V3SE_bico-'+puzzle.nozzle:'_geometria')+'.3mf';
                 }
                 if (flatActive() && !document.getElementById('fileFold')?.open) return stem+'.3mf';
                 if (!flatActive()) return stem + '.stl';
@@ -8683,8 +8654,9 @@ body.has-keychain-art #canvas-container {
                 const rnd = mulberry32(seed);
                 const cellW = boardW / cols;
                 const cellH = boardH / rows;
-                const ampV = tabAmpFrac * cellW;
-                const ampH = tabAmpFrac * cellH;
+                // Uma aba não pode ultrapassar a borda se a grade for estreita.
+                const ampV = tabAmpFrac * Math.min(cellW,cellH);
+                const ampH = ampV;
                 const halfKerf = kerfMm / 2;
 
                 // Sorteia, uma única vez, o sinal (aba pra dentro/fora) e os
@@ -9135,6 +9107,7 @@ body.has-keychain-art #canvas-container {
             }
 
             function createPuzzleModel(resetCamera = false) {
+                syncPuzzleLimits();
                 if (mainWrapper) {
                     scene.remove(mainWrapper);
                     mainWrapper.traverse(child => {
@@ -9165,7 +9138,7 @@ body.has-keychain-art #canvas-container {
                 const boardH = parseFloat(document.getElementById('pzHeightInput').value);
                 const thickness = parseFloat(document.getElementById('pzThicknessInput').value);
                 const reliefHeight = parseFloat(document.getElementById('pzReliefHeightInput').value);
-                const kerfMm = parseFloat(document.getElementById('pzKerfInput').value);
+                const kerfMm = puzzleGap();
                 const tabAmpFrac = parseFloat(document.getElementById('pzTabSizeInput').value) / 100;
                 const thresholdVal = parseFloat(document.getElementById('pzThresholdInput').value);
                 const lowRelief = document.getElementById('pzLowReliefToggle').checked;
@@ -9175,11 +9148,14 @@ body.has-keychain-art #canvas-container {
                 // peças (reprodutível ao reabrir a página com os mesmos valores).
                 const seed = Math.round((silhouetteMode()?puzzleOptions.size*228:boardW*97+boardH*131) + rows * 1009 + cols * 5003 + tabAmpFrac * 100000);
 
-                if(silhouetteMode()){
+                if(layeredPuzzle()){
                     const puzzle=cutPuzzle.build({kernel:solidKernel,image:cachedUploadedImage,stock:flatStock,
-                        width:puzzleOptions.size,cols,rows,amp:tabAmpFrac,gap:Math.max(.28,kerfMm),
+                        width:silhouetteMode()?puzzleOptions.size:boardW,height:silhouetteMode()?0:boardH,
+                        cols,rows,amp:tabAmpFrac,gap:kerfMm,
                         seed,base:Math.ceil(thickness*5)/5,step:puzzleOptions.step,limit:puzzleOptions.limit});
-                    puzzle.fitsEnder=puzzle.w<=(puzzle.levels.length>1?160.001:208.001) && puzzle.h<=208.001;
+                    const maxWidth=puzzle.levels.length===1?208:puzzle.nozzle===.2?150:160;
+                    puzzle.turn=puzzle.w>maxWidth+.001 && puzzle.h<=maxWidth+.001 && puzzle.w<=208.001;
+                    puzzle.fitsEnder=puzzle.turn || (puzzle.w<=maxWidth+.001 && puzzle.h<=208.001);
                     exportGroup.userData.puzzle=puzzle;
                     currentBaseMaterial=currentReliefMaterial=null;
                     for(const [i,level] of puzzle.levels.entries()){
@@ -9200,10 +9176,11 @@ body.has-keychain-art #canvas-container {
                         visualGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),edge));
                     }
                     delete puzzle.loops;
-                    document.getElementById('pzPieceCountNote').textContent=puzzle.count+' peças após o recorte';
+                    document.getElementById('pzPieceCountNote').textContent=puzzle.count+(puzzle.rect?' peças':' peças após o recorte');
                     finishPuzzle(resetCamera);
                     return;
                 }
+                exportGroup.userData.puzzleFit=cutPuzzle.plan(boardW,boardH,cols,rows,tabAmpFrac,kerfMm);
                 const pieces = buildPuzzlePieces(rows, cols, boardW, boardH, tabAmpFrac, kerfMm, seed);
                 const raster = processPuzzleImageRaster(cachedUploadedImage, thresholdVal, boardW, boardH, rows, cols);
                 updatePuzzleMaskPreview(raster);
@@ -9369,7 +9346,7 @@ body.has-keychain-art #canvas-container {
                 if (resetCamera && !coinEnabled && !box.isEmpty()) {
                     resetToDefaultCameraView();
                     const size = box.getSize(new THREE.Vector3());
-                    const frame=silhouetteMode() && mobileLayoutQuery.matches ? 1.5 : 1.32;
+                    const frame=layeredPuzzle() && mobileLayoutQuery.matches ? 1.5 : 1.32;
                     const distance = frame * Math.max(size.x, size.y) /
                         (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) + size.z;
                     controls.maxDistance = Math.max(controls.maxDistance, distance * 1.5);
@@ -9443,7 +9420,7 @@ body.has-keychain-art #canvas-container {
             }
 
             function applyFilamentColors() {
-                if (flatActive() || silhouetteMode()) return;
+                if (flatActive() || layeredPuzzle()) return;
                 // Atualiza a cor dos materiais já em cena, sem precisar reconstruir
                 // a geometria.
                 const baseColor = visualPreviewColors.base || selectedBaseColor || (productMode === 'lipbalm' ? 0xffffff : 0xe0e0e0);
@@ -9637,10 +9614,20 @@ body.has-keychain-art #canvas-container {
                     document.getElementById('laborNote').textContent=document.getElementById('detailText').textContent;
                     return;
                 }
+                if (hasModel() && exportGroup.userData.puzzle?.fitsEnder===false) {
+                    lastUnitSellPrice=lastLaborSellPrice=lastUnitMinimumPrice=0;
+                    document.getElementById('orderNowBtn').disabled=true;
+                    document.getElementById('downloadBtn').disabled=false;
+                    document.getElementById('orderPriceValue').textContent='Reduza o tamanho';
+                    for(const id of ['budgetUnitPriceQty','budgetPrintTime','budgetDiscount','budgetSellPrice'])
+                        document.getElementById(id).textContent='—';
+                    document.getElementById('laborNote').textContent='Reduza o tamanho para liberar o pedido.';
+                    return;
+                }
                 if (!hasModel()) {
                     const failed = document.getElementById('meshState').dataset.state === 'error';
                     const adjustHole = failed && isKeychain() && wantsHole() && document.getElementById('holeHint').hasAttribute('data-error');
-                    const placeholder = adjustHole ? 'Ajuste o furo' : failed ? 'Revise a imagem' : modelPending ? 'Gerando modelo…' : 'Envie uma imagem';
+                    const placeholder = adjustHole ? 'Ajuste o furo' : failed && productMode==='puzzle'?'Revise o recorte':failed ? 'Revise a imagem' : modelPending ? 'Gerando modelo…' : 'Envie uma imagem';
                     lastUnitSellPrice = 0;
                     lastUnitMinimumPrice = MINIMUM_UNIT_CHARGE;
                     lastLaborSellPrice = 0;
@@ -9695,19 +9682,20 @@ body.has-keychain-art #canvas-container {
                 const standardTime = Math.max(MIN_PRINT_TIME_HOURS, totalVolumeCm3 / PRINT_RATE_CM3_PER_HOUR + colorChanges * 0.15);
                 // O tempo da frente depende da área, do comprimento das bordas e
                 // da torre. Custo operacional por unidade, sem duplicar o preparo.
-                const fine=fit?.nozzle===0.2;
+                const grid=exportGroup.userData.puzzle||exportGroup.userData.puzzleFit;
+                const fine=(grid||fit)?.nozzle===0.2;
                 const layer=exportGroup?.userData.flat?.layer || 0.2;
                 const faceMinutes=fit && flatActive() ? fit.area/(60*10*(fine?0.22:0.32))
                     + fit.edgeLength/330 + colorChanges*(fine?27:11)*(fine?0.12:0.2)/layer : 0;
                 const bodyHours=totalVolumeCm3/PRINT_RATE_CM3_PER_HOUR;
                 // Com a mesma arte de 150 mm, 12 → 44 peças acrescentaram 55 min
                 // no OrcaSlicer. Reserve 1,8 min por peça adicional no recorte.
-                const extraPuzzleTime=tiers ? Math.max(0,exportGroup.userData.puzzle.count-12)*1.8/60 : 0;
+                const extraPuzzleTime=grid ? Math.max(0,grid.count-12)*1.8/60 : 0;
                 const normalHours=fit ? Math.max(standardTime,bodyHours+faceMinutes/60) : standardTime+extraPuzzleTime;
                 // Ender 0,2 mm, camadas de 0,12. Referências no Orca com NFC:
                 // 51 mm ≈ 110 min, 70 mm ≈ 165 min, 84 mm ≈ 216 min.
                 const fineHours=flatActive() ? bodyHours*2.25+faceMinutes/60+0.45 : bodyHours*3+colorChanges*0.15;
-                const printTimeHours=fine ? Math.max(standardTime*2.5,fineHours) : normalHours;
+                const printTimeHours=fine ? (grid ? cutPuzzle.fineTime(bodyHours,grid.count,colorChanges) : Math.max(standardTime*2.5,fineHours)) : normalHours;
 
                 // Energia elétrica consumida durante a impressão.
                 const energyCost = printTimeHours * PRINTER_POWER_KW * ENERGY_PRICE_PER_KWH;
@@ -9729,7 +9717,7 @@ body.has-keychain-art #canvas-container {
                 // próprio material, energia, desgaste e etiqueta com margem 3x.
                 const totalCost = perUnitCost + LABOR_PACKAGING_COST;
                 // Fecha o preço da peça em centavos antes de multiplicar a quantidade.
-                const extraTimeCost = fine ? (printTimeHours-standardTime) *
+                const extraTimeCost = fine ? (printTimeHours-(grid?normalHours:standardTime)) *
                     (PRINTER_POWER_KW*ENERGY_PRICE_PER_KWH+PRINTER_DEPRECIATION_PER_HOUR) : 0;
                 const minimumCostPrice = Math.ceil(Math.max(MINIMUM_UNIT_CHARGE+extraTimeCost*COST_MULTIPLIER_FLOOR,
                     perUnitCost*COST_MULTIPLIER_FLOOR)*100)/100;
@@ -10841,7 +10829,7 @@ body.has-keychain-art #canvas-container {
                         `Produto: ${isLipbalm ? 'Porta-batom personalizado' : isPuzzle ? 'Quebra-cabeça personalizado' : flatActive() ? 'Chaveiro liso personalizado' : 'Chaveiro em relevo personalizado'}`,
                         `Imagem/arquivo: ${fileName && fileName !== 'Nenhum arquivo selecionado' ? fileName : 'a enviar'}`,
                         `Quantidade: ${qty}`,
-                        puzzle ? `Silhueta: ${puzzle.count} peças · ${puzzle.w.toFixed(1)} × ${puzzle.h.toFixed(1)} mm` :
+                        puzzle ? (puzzle.rect?'Retangular':'Silhueta')+`: ${puzzle.count} peças · ${puzzle.w.toFixed(1)} × ${puzzle.h.toFixed(1)} mm` :
                         isPuzzle
                             ? `Tamanho do tabuleiro: ${document.getElementById('pzWidthInput')?.value ?? '?'} x ${document.getElementById('pzHeightInput')?.value ?? '?'} mm (${document.getElementById('pzColsInput')?.value ?? '?'}x${document.getElementById('pzRowsInput')?.value ?? '?'} peças)`
                             : isLipbalm
@@ -10855,6 +10843,8 @@ body.has-keychain-art #canvas-container {
                     if (flatPalette && catalogStatus) linhas.push('Cores da prévia sujeitas a confirmação.');
                     if (flatPalette) linhas.push('Cores da frente: ' + flatPalette.map(f => f.nome).join(' → '));
                     else if (!isLipbalm && !puzzle) linhas.push(`Cor do desenho: ${corRelevo || 'a confirmar'}`);
+                    const grid=puzzle||exportGroup?.userData.puzzleFit;
+                    if(grid)linhas.push('Grade: '+grid.cols+' × '+grid.rows+' · '+(grid.nozzle===.2?'Alta precisão':'Padrão'));
                     if (puzzle) {
                         linhas.push('Cores e alturas do topo: '+puzzle.levels.map(t=>displayColorName(t.color.nome)+' ('+t.top.toFixed(1)+' mm)').join(' → '));
                         if(catalogStatus)linhas.push('Cores da prévia sujeitas a confirmação.');
@@ -11293,7 +11283,7 @@ body.has-keychain-art #canvas-container {
                 get mode(){ return productMode },
                 get stock(){ return flatStock },
                 get stockNote(){ return catalogStatus },
-                puzzleOptions, silhouetteMode, updateCutPuzzle,
+                puzzleOptions, silhouetteMode, layeredPuzzle, updateCutPuzzle,
                 get image(){ return cachedUploadedImage },
                 get group(){ return exportGroup },
                 get controls(){ return controls },

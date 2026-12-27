@@ -581,7 +581,7 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 }
 /* Quebra-cabeça com recorte e níveis de cor */
 #ui-container .pzFormat{padding:4px 0 10px}
-#ui-container .pzFormat .choiceRow{display:grid;grid-template-columns:1fr 1.35fr;gap:6px}
+#ui-container .pzFormat .choiceRow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #ui-container .pzFormat .pictureChoice{min-height:62px;padding:5px}
 #ui-container .pzFormat .field-note{text-align:center;margin:7px 0 0}
 #ui-container .pzHeading{font:600 17px Fredoka;color:var(--sea);text-align:center;padding:10px 0}
@@ -596,3 +596,7 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 #ui-container :is(.pzColors,.pzFile) select{min-width:0;margin:0;padding:6px;font:700 14px Nunito;width:100%;background:white;color:var(--ink);border:1px solid var(--stroke);border-radius:9px;min-height:36px}
 #ui-container .pzDepth,#ui-container .pzFile label{display:grid;font:800 14px Nunito;gap:5px;margin:9px 0}
 #ui-container .pzColors .field-note,#ui-container .pzFile .field-note{margin:9px 0}
+#ui-container .pzStyles{margin-top:6px}
+#ui-container .pzSummary .field-note{font-weight:800;color:var(--sea);margin:10px 0}
+#ui-container .pzHeight{float:right;font-weight:700;font-variant-numeric:tabular-nums}
+#ui-container #pzScaleNote{display:block;font-size:12px;margin:6px 0 12px}
