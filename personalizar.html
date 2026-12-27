@@ -4001,7 +4001,7 @@ body.has-keychain-art #canvas-container {
             function modeForLocation() { return generatorRoutes.get(location.hash) || 'relevo'; }
             let productMode = modeForLocation();
             const cutPuzzle = window.NolliePuzzle?.({contours, flatPolygons, flatRegions, flatBorder, buildPuzzlePieces});
-            const puzzleOptions = {cut:false, classic:false, limit:4, step:.4, size:150, manual:true};
+            const puzzleOptions = {cut:true, classic:false, limit:4, step:.4, size:150, manual:true};
             function silhouetteMode(){ return productMode==='puzzle' && puzzleOptions.cut; }
             function layeredPuzzle(){ return productMode==='puzzle' && (puzzleOptions.cut||!puzzleOptions.classic); }
             function updateCutPuzzle(reset=false){
@@ -4856,6 +4856,7 @@ body.has-keychain-art #canvas-container {
             //     na proporção certa (peças mais quadradas, sem esticar).
             function adaptPuzzleToImageAspect(img) {
                 if (!img || !img.naturalWidth || !img.naturalHeight) return;
+                if(silhouetteMode())return;
                 const aspect = img.naturalWidth / img.naturalHeight; // largura / altura
 
                 const widthInput = document.getElementById('pzWidthInput');
