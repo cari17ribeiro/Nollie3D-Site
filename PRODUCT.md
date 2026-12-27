@@ -39,7 +39,7 @@ The Nollie work uses its established cream, teal, orange, and dark-brown palette
 - Current NFC portfolio: `nollie-portfolio.html`.
 - Existing Nollie service, generator, and NFC images under `portfolio/`.
 - Lucas portrait, CV, contact card, and profile copy under `portfolio/`.
-- Professional experience and education details currently recorded in `nollie-portfolio.html`.
+- Professional experience and education details in `lucas-heleno.html`, including the E.E. Prefeito Domingos de Souza, Microlins, and Etec Aristóteles Ferreira in Santos.
 
 ## Product Principles
 
