@@ -23,6 +23,26 @@
 .independent-learning li {padding-left:.85rem;border-left:2px solid #d99a4a;color:var(--muted);font-size:.9rem;line-height:1.42}
 .independent-learning li strong {color:var(--ink)}
 .learning-panel .goal {margin-top:1rem}
+.lucas-page .profile-grid {grid-template-columns:minmax(0,1.35fr) minmax(19rem,1fr)}
+.lucas-page .profile-grid summary {grid-template-columns:6.7rem minmax(0,1fr) auto}
+.lucas-page .profile-grid details p {padding-left:7.5rem}
+.skill-list {margin-top:2rem}
+.skill-list dl {display:grid;margin-top:.85rem}
+.skill-list dl>div {position:relative;padding:.78rem .2rem .8rem 1rem;border-top:1px solid var(--rule)}
+.skill-list dl>div::before {content:"";position:absolute;left:0;top:1.25rem;width:.43rem;height:.43rem;border-radius:50%;background:var(--orange)}
+.skill-list dt {margin:0 0 .15rem;font:600 1.08rem/1.2 var(--display);color:var(--teal)}
+.skill-list dd {font:600 .96rem/1.5 var(--body);color:var(--muted)}
+.learning-block h4 {margin:0}
+@media(max-width:850px) {
+ .lucas-page .profile-grid {grid-template-columns:minmax(0,1fr)}
+ .lucas-page .profile-grid details p {padding-left:0}
+}
+@media(max-width:520px) {
+ .lucas-page .profile-grid summary {grid-template-columns:minmax(0,1fr) auto;gap:.25rem .65rem}
+ .lucas-page .profile-grid summary span {grid-column:1}
+ .lucas-page .profile-grid summary strong {grid-column:1;line-height:1.3}
+ .lucas-page .profile-grid summary::after {grid-column:2;grid-row:1/3;align-self:center}
+}
 #medir-nollie:checked~.stages .medir,#modelar-nollie:checked~.stages .modelar,#encaixar-nollie:checked~.stages .encaixar {display:grid}
 .personal-contact {padding-top:0}
 .contact-panel {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:2rem;padding:clamp(1.3rem,3.3vw,2.2rem);border:1.5px solid var(--ink);border-radius:1rem;background:#f2e3c8}
