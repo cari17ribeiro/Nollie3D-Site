@@ -1267,9 +1267,9 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
-<link rel="stylesheet" href="geradores/painel.css?v=pecas18">
-<script defer src="geradores/quebra-silhueta.js?v=pecas18"></script>
-<script defer src="geradores/painel.js?v=pecas18"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=pecas19">
+<script defer src="geradores/quebra-silhueta.js?v=pecas19"></script>
+<script defer src="geradores/painel.js?v=pecas19"></script>
 </head>
     <body>
         <script>
@@ -9154,9 +9154,6 @@ body.has-keychain-art #canvas-container {
                         width:silhouetteMode()?puzzleOptions.size:boardW,height:silhouetteMode()?0:boardH,
                         cols,rows,amp:tabAmpFrac,gap:kerfMm,
                         seed,base:Math.ceil(thickness*5)/5,step:puzzleOptions.step,limit:puzzleOptions.limit});
-                    const maxWidth=puzzle.levels.length===1?208:puzzle.nozzle===.2?150:160;
-                    puzzle.turn=puzzle.w>maxWidth+.001 && puzzle.h<=maxWidth+.001 && puzzle.w<=208.001;
-                    puzzle.fitsEnder=puzzle.turn || (puzzle.w<=maxWidth+.001 && puzzle.h<=208.001);
                     exportGroup.userData.puzzle=puzzle;
                     currentBaseMaterial=currentReliefMaterial=null;
                     for(const [i,level] of puzzle.levels.entries()){
@@ -9326,6 +9323,8 @@ body.has-keychain-art #canvas-container {
             }
 
             function finishPuzzle(resetCamera) {
+                const grid=exportGroup.userData.puzzle || exportGroup.userData.puzzleFit;
+                Object.assign(grid,cutPuzzle.layout(grid));
                 mainWrapper.position.set(0, 0, 0);
                 // Sem fator de escala extra: as peças já nascem no tamanho real em mm.
                 mainWrapper.scale.set(1, 1, 1);
@@ -9615,13 +9614,14 @@ body.has-keychain-art #canvas-container {
                     document.getElementById('laborNote').textContent=document.getElementById('detailText').textContent;
                     return;
                 }
-                if (hasModel() && exportGroup.userData.puzzle?.fitsEnder===false) {
+                if (hasModel() && productMode==='puzzle' && !canOrderModel()) {
                     lastUnitSellPrice=lastLaborSellPrice=lastUnitMinimumPrice=0;
                     document.getElementById('orderNowBtn').disabled=true;
                     document.getElementById('downloadBtn').disabled=false;
                     document.getElementById('orderPriceValue').textContent='Reduza o tamanho';
-                    for(const id of ['budgetUnitPriceQty','budgetPrintTime','budgetDiscount','budgetSellPrice'])
-                        document.getElementById(id).textContent='—';
+                    for(const id of ['budgetUnitPriceQty','budgetPrintTime','budgetDiscount','budgetSellPrice',
+                        'budgetVolume','budgetMaterialCost','budgetEnergyCost','budgetWearCost','budgetLaborCost','budgetNfcCost','budgetTotalCost','budgetSizeFee'])
+                        document.getElementById(id)?.replaceChildren('—');
                     document.getElementById('laborNote').textContent='Reduza o tamanho para liberar o pedido.';
                     return;
                 }

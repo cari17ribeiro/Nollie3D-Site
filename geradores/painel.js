@@ -427,7 +427,8 @@ reset.type='button';reset.title='Restaurar tamanho'
 reset.onclick=e=>{e.stopPropagation();length.value=150;length.dispatchEvent(new Event('change',{bubbles:true}))}
 slider.append(length,number,el('span','unit-label','mm'),reset)
 const measured=el('p','field-note')
-const fitWarning=el('p','artMessage','Neste tamanho, o arquivo vem sem o perfil da Ender. Reduza o tamanho para incluir as pausas para troca de cor.')
+const fitWarning=el('p','artMessage')
+fitWarning.setAttribute('role','status')
 fitWarning.hidden=true
 extent.append(caption,slider)
 sides[0].before(extent)
@@ -514,12 +515,19 @@ function updatePuzzlePanel(){
  const p=active&&hasModel()?app.group?.userData?.puzzle:null
  const grid=p||(active&&hasModel()?app.group?.userData?.puzzleFit:null)
  const fine=grid?.nozzle===.2
- const precision=fine?' · Alta precisão incluída no preço':''
+ const precision=fine&&grid.fitsEnder?' · Alta precisão incluída no preço':''
  cutInfo.hidden=!layered
  cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):
     cut?'Use um PNG transparente ou uma arte com fundo liso.':'A imagem inteira vai no retângulo. Escolha as cores na aba Cores.'
  measured.textContent=grid?grid.count+' peças'+precision:cut?'A proporção da arte será mantida.':'Os limites acompanham o tamanho dos encaixes.'
- fitWarning.hidden=!p||p.fitsEnder||!pzConfig.manual
+ fitWarning.hidden=!grid||grid.fitsEnder
+ if(!fitWarning.hidden){
+    const shorter=Math.floor(grid.maxWidth/5)*5,longer=Math.floor(grid.maxSide/5)*5
+    const suggested=cut ? Math.floor(Math.min(grid.maxSide,grid.maxWidth*Math.max(grid.w,grid.h)/Math.min(grid.w,grid.h))/5)*5 : 0
+    const size=cut ? 'o maior lado para até '+suggested+' mm' :
+        (shorter===longer ? 'os lados para até '+longer+' mm' : 'o lado menor para até '+shorter+' mm e o maior para até '+longer+' mm')
+    fitWarning.textContent='Para encomendar, reduza '+size+'. O download continua disponível.'
+ }
  if(!layered){
     displayedPuzzle=undefined
     if(mapping.childElementCount)mapping.replaceChildren()
@@ -667,7 +675,7 @@ const hole=get('holeHint'),holeFit=get('fitHole'),holePanel=hole.parentElement;
 const fix=el('aside','fix');fix.hidden=true;dock.after(fix);
 function showFailure(){
  const err=get('meshState').dataset.state==='error'&&!get('meshState').hidden;
- const active=err&&hole.hasAttribute('data-error')&&get('internalHole').checked;
+ const active=isKeychain()&&err&&hole.hasAttribute('data-error')&&get('internalHole').checked;
  if(active&&fix.hidden){fix.append(hole,holeFit);fix.hidden=false;chooseExtra('ringFold');show('mais');ui.scrollTop=0}
  else if(!active&&!fix.hidden){holePanel.append(hole,holeFit);fix.hidden=true}
  if(err&&!active&&mobileLayoutQuery.matches&&ui.dataset.view!=='arte')show('arte')

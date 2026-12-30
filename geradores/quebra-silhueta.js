@@ -33,6 +33,16 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         return {nozzle,cols,rows,count:cols*rows,w,h,gap};
     }
 
+    // A mesa usa uma margem útil e, no multicolor, espaço para a torre.
+    // Depois de conferir as bordas, o bico final pode ser mais fino que
+    // o previsto só pelos encaixes. Use o bico do modelo já pronto.
+    function layout({w,h,levels,nozzle}){
+        const maxSide=208;
+        const maxWidth=levels?.length>1 ? (nozzle===.2 ? 150 : 160) : maxSide;
+        const fitsEnder=Math.max(w,h)<=maxSide+.001 && Math.min(w,h)<=maxWidth+.001;
+        return {maxWidth,maxSide,fitsEnder,turn:fitsEnder && w>maxWidth+.001};
+    }
+
     // Só retire o fundo que alcança a borda. Branco dentro dos olhos, por
     // exemplo, continua fazendo parte do desenho mesmo em um JPEG branco.
     function silhouette(pixels, w, h) {
@@ -257,5 +267,5 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
     function fineTime(bodyHours,count,changes){
         return .25 + bodyHours*3.7 + count*.04 + changes*.45;
     }
-    return {build,ArtworkError,GridError,size,limits,plan,fineTime};
+    return {build,ArtworkError,GridError,size,limits,plan,layout,fineTime};
 };
