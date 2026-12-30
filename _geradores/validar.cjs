@@ -45,6 +45,20 @@ console.log('Recursos da prévia conferidos.');
 const host = {};
 new Script(read('geradores/quebra-silhueta.js')).runInNewContext({window:host});
 const puzzle = host.NolliePuzzle({});
+const presets = new Set(puzzle.presets.map(([c,r])=>c+'x'+r));
+assert.equal(presets.size,puzzle.presets.length);
+for(const id of ['2x2','3x3','3x5','5x3','5x5'])assert(presets.has(id));
+for(const [cols,rows] of puzzle.presets){
+    const p=puzzle.plan(150,150,cols,rows,.22,.28);
+    assert.equal(p.cols,cols);
+    assert.equal(p.rows,rows);
+    assert.equal(p.count,cols*rows);
+}
+assert.equal(puzzle.plan(50,65,3,5,.22,.28).count,15);
+assert.throws(()=>puzzle.plan(50,65,5,3,.22,.28),puzzle.ArtworkError);
+assert(editor.includes('id="pzPresets"')&&editor.includes('id="pzManual"'));
+assert(!editor.includes('pzScaleSelect'));
+console.log('Padrões de colunas e linhas conferidos.');
 const grid = (cols, rows) => puzzle.plan(150, 150, cols, rows, .22, .28);
 assert.equal(grid(6,8).nozzle, .4);
 assert.equal(grid(12,12).nozzle, .2);

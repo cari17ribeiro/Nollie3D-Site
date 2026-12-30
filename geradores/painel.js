@@ -393,7 +393,6 @@ for(const [id,icon,caption] of [
  decorate(captionEl,icon,caption)
  get(id).setAttribute('aria-label',caption)
 }
-decorate(get('pzScaleSelect').previousElementSibling,'grid','Multiplicar peças')
 decorate(get('lbRingPositionSelect').previousElementSibling,'pos','Onde prender')
 
 // O corte é independente do chaveiro liso e conserva o modo retangular.
@@ -469,8 +468,9 @@ const borderNote=el('div','pzBorderNote')
 borderNote.setAttribute('role','status')
 format.append(formats,styles,borderRow,cutInfo,borderNote)
 const gridSummary=el('div','pzSummary')
+measured.setAttribute('aria-live','polite')
 gridSummary.append(measured,fitWarning)
-get('pzColsInput').closest('.slider-container').previousElementSibling.before(gridSummary)
+get('pzPresets').after(gridSummary)
 zone.prepend(format)
 const puzzleColors=el('div','pzColors')
 const paletteHeading=el('div','pzHeading','Cores por altura')
@@ -538,7 +538,13 @@ function updatePuzzlePanel(){
  cutInfo.hidden=!layered||(!p&&get('meshState').dataset.state==='error')
  cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):
     cut?'Use um PNG transparente ou uma arte com fundo liso.':'A imagem inteira vai no retângulo. Escolha as cores na aba Cores.'
- measured.textContent=grid?grid.count+' peças'+precision:cut?'A proporção da arte será mantida.':'Os limites acompanham o tamanho dos encaixes.'
+ if(active){
+    const cols=Number(get('pzColsInput').value),rows=Number(get('pzRowsInput').value)
+    const current=grid&&grid.cols===cols&&grid.rows===rows
+    const total=cut?(current?' · '+grid.count+' peças após o recorte':' antes do recorte'):' · '+(cols*rows)+' peças'
+    const summary=cols+' × '+rows+total+(current?precision:'')
+    if(measured.textContent!==summary)measured.textContent=summary
+ }
  fitWarning.hidden=!grid||grid.fitsEnder
  if(!fitWarning.hidden){
     const shorter=Math.floor(grid.maxWidth/5)*5,longer=Math.floor(grid.maxSide/5)*5
@@ -614,6 +620,8 @@ function updateDownload(){
 }
 function syncMode(){
  const key=isKeychain(),flat=flatActive(),lip=app.mode==='lipbalm'
+ if(app.mode==='puzzle')pz.after(coin)
+ else size.after(coin)
  heading.querySelector('em').textContent=key?'chaveiro':lip?'porta-batom':'quebra-cabeça'
  get('keychainNameLabel').textContent=key?'Nome do chaveiro':'Nome do projeto'
  get('coinToggleTitle').textContent='Comparar com moeda de R$ 1'

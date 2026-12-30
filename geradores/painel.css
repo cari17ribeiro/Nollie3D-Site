@@ -602,4 +602,27 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 #ui-container .pzStyles{margin-top:6px}
 #ui-container .pzSummary .field-note{font-weight:800;color:var(--sea);margin:10px 0}
 #ui-container .pzHeight{float:right;font-weight:700;font-variant-numeric:tabular-nums}
-#ui-container #pzScaleNote{display:block;font-size:12px;margin:6px 0 12px}
+#ui-container #pzGrid{padding:8px 0 6px;border-bottom:1px solid var(--stroke)}
+#ui-container .pzGridTitle,#ui-container #pzGridActions{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#ui-container .pzGridTitle{font:700 12px Nunito;color:var(--hint);margin:0 0 8px}
+#ui-container #pzGridTitle{font:600 17px Fredoka;color:var(--ink)}
+#ui-container #pzPresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#ui-container #pzPresets button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:56px;padding:5px 0;background:#faf0d8;color:var(--ink);border:1px solid var(--stroke);border-radius:11px;font:800 14px/1.15 Nunito}
+#ui-container #pzPresets svg{width:36px;height:25px;stroke:currentColor;stroke-width:1.45;fill:none}
+#ui-container #pzPresets rect{fill:#f9cd81}
+#ui-container #pzPresets button:enabled:hover{border-color:var(--sea)}
+#ui-container #pzPresets [aria-pressed=true]{background:var(--sea);color:white;border-color:var(--sea)}
+#ui-container #pzPresets [aria-pressed=true] rect{fill:#ffffff20}
+#ui-container #pzPresets button:disabled{opacity:.38;cursor:default}
+#ui-container #pzPresets:not(.expanded) button:nth-child(n+9),#ui-container #pzPresets button:nth-child(n+9):disabled{display:none}
+#ui-container #pzGridActions button{min-height:38px;padding:0 4px;color:var(--sead);font:800 14px Nunito;background:none;border:0;display:flex;align-items:center;gap:8px}
+#ui-container #pzGridActions button:after{content:'';width:6px;height:6px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0}
+#ui-container #pzGridActions [aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+#ui-container #pzManualToggle{margin-left:auto}
+#ui-container #pzManual{padding:1px 12px 6px;border-radius:12px;background:#faf0d8}
+#ui-container #pzGridNote{font-size:12px;margin:4px 0 6px;text-align:center}
+#ui-container #pzGrid .pzSummary .field-note{margin:8px 0 0;text-align:center;text-wrap:balance}
+@media(max-width:360px){
+ #ui-container #pzGridActions button{font-size:12px;padding:0 2px}
+ #ui-container #pzPresets button{font-size:13px}
+}

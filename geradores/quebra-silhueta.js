@@ -25,6 +25,12 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         const min=pitch(amp,gap,.2);
         return {cols:Math.min(36,Math.floor(w/min)),rows:Math.min(36,Math.floor(h/min))};
     }
+    const presets=[
+        [2,2],[3,3],[4,4],[5,5],
+        [3,4],[4,3],[3,5],[5,3],
+        [6,6],[6,8],[8,6],[8,8],
+        [8,10],[10,8],[10,10],[12,12]
+    ];
     function plan(w,h,cols,rows,amp,gap){
         const max=limits(w,h,amp,gap);
         if(![w,h,amp,gap].every(v=>Number.isFinite(v)&&v>0)||
@@ -393,5 +399,5 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
     function fineTime(bodyHours,count,changes){
         return .25 + bodyHours*3.7 + count*.04 + changes*.45;
     }
-    return {build,ArtworkError,GridError,size,limits,plan,layout,fineTime};
+    return {build,ArtworkError,GridError,size,limits,plan,layout,fineTime,presets};
 };

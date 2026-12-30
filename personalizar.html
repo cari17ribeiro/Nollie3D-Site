@@ -1267,9 +1267,9 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
-<link rel="stylesheet" href="geradores/painel.css?v=borda20">
-<script defer src="geradores/quebra-silhueta.js?v=borda20"></script>
-<script defer src="geradores/painel.js?v=borda20"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=grades21">
+<script defer src="geradores/quebra-silhueta.js?v=grades21"></script>
+<script defer src="geradores/painel.js?v=grades21"></script>
 </head>
     <body>
         <script>
@@ -2378,6 +2378,18 @@ body.has-keychain-art #canvas-container {
                         >Tamanho do tabuleiro e das peças</span
                     >
                 </div>
+                <div id="pzGrid">
+                    <div class="pzGridTitle">
+                        <span id="pzGridTitle">Grade de peças</span>
+                        <span>Colunas × linhas</span>
+                    </div>
+                    <div id="pzPresets" role="group" aria-labelledby="pzGridTitle"></div>
+                    <div id="pzGridActions">
+                        <button type="button" id="pzMore" aria-expanded="false" aria-controls="pzPresets">Mais padrões</button>
+                        <button type="button" id="pzManualToggle" aria-expanded="false" aria-controls="pzManual">Ajuste manual</button>
+                    </div>
+                    <div class="field-note" id="pzGridNote"></div>
+                </div>
                 <span class="field-label" style="margin-top:10px;"
                     >Largura do tabuleiro:</span
                 >
@@ -2441,6 +2453,7 @@ body.has-keychain-art #canvas-container {
                     </button>
                 </div>
 
+                <div id="pzManual" hidden>
                 <span class="field-label" style="margin-top:10px;"
                     >Peças na horizontal (colunas):</span
                 >
@@ -2501,32 +2514,6 @@ body.has-keychain-art #canvas-container {
                         ↺
                     </button>
                 </div>
-                <div class="field-note" id="pzPieceCountNote">
-                    (peças no total)
-                </div>
-
-                <span class="field-label" style="margin-top:10px;"
-                    >Escala de peças (proporcional):</span
-                >
-                <select
-                    id="pzScaleSelect"
-                    style="width:100%; padding:9px; border-radius:9px; border:1px solid var(--border-soft-2); margin-top:4px; font-family:'Nunito',sans-serif; font-size:14px;"
-                >
-                    <option value="1">
-                        1x1 (padrão: 4 colunas x 3 linhas)
-                    </option>
-                    <option value="2">2x2 (dobro: 8 colunas x 6 linhas)</option>
-                    <option value="3">
-                        3x3 (triplo: 12 colunas x 9 linhas)
-                    </option>
-                    <option value="4">4x4 (16 colunas x 12 linhas)</option>
-                    <option value="5">5x5 (20 colunas x 15 linhas)</option>
-                    <option value="6">6x6 (24 colunas x 18 linhas)</option>
-                </select>
-                <div class="field-note" id="pzScaleNote">
-                    (multiplica as colunas e linhas acima mantendo a proporção
-                    entre elas — mais peças = quebra-cabeça mais difícil e mais
-                    detalhado)
                 </div>
 
                 <span class="field-label" style="margin-top:10px;"
@@ -4777,11 +4764,58 @@ body.has-keychain-art #canvas-container {
 
             // Sliders do quebra-cabeça: mesmo padrão simples do porta-batom.
             const pzValue = field => Number(document.getElementById('pz'+field+'Input').value);
-            const pzScale = document.getElementById('pzScaleSelect');
-            let pzBaseCols=pzValue('Cols'), pzBaseRows=pzValue('Rows');
             const puzzleGap = () => Math.max(.28,pzValue('Kerf'));
+            const pzPresets=document.getElementById('pzPresets');
+            const pzMore=document.getElementById('pzMore');
+            const pzManual=document.getElementById('pzManual');
+            const pzManualToggle=document.getElementById('pzManualToggle');
+            document.getElementById('pzGridActions').after(pzManual);
+            let gridChosen=false;
+            function showManual(open){
+                pzManual.hidden=!open;
+                pzManualToggle.setAttribute('aria-expanded',String(open));
+            }
+            pzManualToggle.onclick=()=>{
+                showManual(pzManual.hidden);
+                syncPuzzleLimits();
+                if(!pzManual.hidden)pzManual.scrollIntoView({block:'nearest'});
+            };
+            function showMore(expanded){
+                pzMore.setAttribute('aria-expanded',String(expanded));
+                pzMore.textContent=expanded?'Menos padrões':'Mais padrões';
+                pzPresets.classList.toggle('expanded',expanded);
+            }
+            pzMore.onclick=()=>{
+                showMore(!pzPresets.classList.contains('expanded'));
+                pzPresets.scrollIntoView({block:'nearest'});
+            };
+            // Cada botão define a quantidade exata de colunas e linhas.
+            for(const [c,r] of cutPuzzle?.presets||[]){
+                const button=document.createElement('button');
+                button.type='button';
+                button.dataset.grid=c+'x'+r;
+                button.setAttribute('aria-label',c+' colunas e '+r+' linhas');
+                const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+                icon.setAttribute('viewBox','0 0 36 26');
+                icon.setAttribute('aria-hidden','true');
+                const unit=Math.min(32/c,24/r), x=18-unit*c/2, y=13-unit*r/2;
+                let lines='';
+                for(let i=1;i<c;i++)lines+='M'+(x+i*unit)+' '+y+'v'+(r*unit);
+                for(let j=1;j<r;j++)lines+='M'+x+' '+(y+j*unit)+'h'+(c*unit);
+                icon.innerHTML='<rect x="'+x+'" y="'+y+'" width="'+(c*unit)+'" height="'+(r*unit)+'" rx="2"/>'+
+                    '<path d="'+lines+'" stroke-width="'+Math.min(1.35,unit*.32)+'"/>';
+                button.append(icon,c+' × '+r);
+                button.onclick=()=>{
+                    if(button.disabled)return;
+                    gridChosen=true;
+                    document.getElementById('pzColsInput').value=c;
+                    document.getElementById('pzRowsInput').value=r;
+                    updateCutPuzzle();
+                };
+                pzPresets.append(button);
+            }
 
-            // Vale também para números digitados, reset, mudança de arte e multiplicador.
+            // Os padrões e o ajuste manual usam o mesmo limite de encaixe.
             function syncPuzzleLimits(){
                 if(productMode!=='puzzle'||!cutPuzzle)return;
                 const cut=silhouetteMode();
@@ -4797,30 +4831,29 @@ body.has-keychain-art #canvas-container {
                 }
                 const amp=pzValue('TabSize')/100,gap=puzzleGap();
                 const max=cutPuzzle.limits(w,h,amp,gap);
-                let clamped=false;
                 for(const field of ['Cols','Rows']){
                     const range=document.getElementById('pz'+field+'Input');
                     const num=document.getElementById('pz'+field+'Val');
                     const requested=Number(range.value),limit=Math.max(2,field==='Cols'?max.cols:max.rows);
                     range.max=num.max=limit;
                     range.value=num.value=Math.min(requested,limit);
-                    clamped ||= requested>limit;
                 }
                 const cols=pzValue('Cols'),rows=pzValue('Rows');
-                if(clamped || pzBaseCols*Number(pzScale.value)!==cols || pzBaseRows*Number(pzScale.value)!==rows){
-                    pzBaseCols=cols;pzBaseRows=rows;pzScale.value='1';
-                }
-                for(const opt of pzScale.options){
-                    const f=Number(opt.value), c=pzBaseCols*f,r=pzBaseRows*f;
-                    opt.disabled=c>max.cols||r>max.rows;
-                    opt.textContent=f+'× · '+c+' × '+r+(opt.disabled?' · excede o limite':cut?'':' · '+c*r+' peças');
-                }
-                document.getElementById('pzPieceCountNote').textContent=cut?
-                    cols+' colunas × '+rows+' linhas antes do recorte':cols*rows+' peças';
-                const note=document.getElementById('pzScaleNote');
+                let more=false,limited=false;
+                cutPuzzle.presets.forEach(([c,r],i)=>{
+                    const b=pzPresets.children[i];
+                    b.disabled=c>max.cols||r>max.rows;
+                    b.setAttribute('aria-pressed',String(!b.disabled&&cols===c&&rows===r));
+                    b.title=b.disabled?'Aumente o tamanho ou o encaixe':cut?c+' colunas e '+r+' linhas antes do recorte':c*r+' peças';
+                    if(i>=8)more ||= !b.disabled;
+                    else limited ||= b.disabled;
+                });
+                pzMore.hidden=!more;
+                if(!more)showMore(false);
+                const note=document.getElementById('pzGridNote');
                 note.textContent=max.cols<2||max.rows<2?'Aumente o tamanho para formar os encaixes.':
-                    'Limite para estes encaixes · '+max.cols+' colunas × '+max.rows+' linhas'+(cut?' antes do recorte.':' ('+max.cols*max.rows+' peças).');
-                note.hidden=false;
+                    'Limite atual de '+max.cols+' colunas × '+max.rows+' linhas.';
+                note.hidden=!limited&&pzManual.hidden;
             }
             [
                 'pzWidthInput', 'pzHeightInput', 'pzColsInput', 'pzRowsInput',
@@ -4828,21 +4861,13 @@ body.has-keychain-art #canvas-container {
             ].forEach(id => {
                 const input=document.getElementById(id);
                 input.addEventListener('input', () => {
+                    if(id==='pzColsInput'||id==='pzRowsInput')gridChosen=true;
                     document.getElementById(id.replace('Input','Val')).value=input.value;
                     syncPuzzleLimits();
                     if(productMode==='puzzle')debouncedUpdate();
                 });
                 input.addEventListener('change',()=>updateCutPuzzle(['pzWidthInput','pzHeightInput'].includes(id)));
             });
-            pzScale.addEventListener('change',()=>{
-                const factor=Number(pzScale.value);
-                if(!pzScale.selectedOptions[0]?.disabled && Number.isInteger(factor) && factor>=1){
-                    document.getElementById('pzColsInput').value=pzBaseCols*factor;
-                    document.getElementById('pzRowsInput').value=pzBaseRows*factor;
-                }
-                updateCutPuzzle();
-            });
-            syncPuzzleLimits();
 
             // Adapta o tabuleiro e o número de peças do quebra-cabeça à
             // proporção (largura/altura) da imagem enviada. Sem isso, a imagem
@@ -4851,9 +4876,8 @@ body.has-keychain-art #canvas-container {
             // proporção. Agora, ao subir uma imagem no modo quebra-cabeça:
             //  1) a altura do tabuleiro é recalculada a partir da largura atual
             //     para bater com a proporção real da imagem (sem distorcer);
-            //  2) colunas/linhas são redistribuídas mantendo aproximadamente o
-            //     mesmo número total de peças que já estava configurado, só que
-            //     na proporção certa (peças mais quadradas, sem esticar).
+            //  2) só redistribui a grade inicial se o cliente ainda não
+            //     escolheu um padrão ou configurou linhas e colunas.
             function adaptPuzzleToImageAspect(img) {
                 if (!img || !img.naturalWidth || !img.naturalHeight) return;
                 if(silhouetteMode())return;
@@ -4884,6 +4908,7 @@ body.has-keychain-art #canvas-container {
                 heightInput.value = boardH;
                 document.getElementById('pzWidthVal').value = boardW;
                 document.getElementById('pzHeightVal').value = boardH;
+                if(gridChosen){syncPuzzleLimits();return;}
 
                 // Redistribui colunas/linhas mantendo (aprox.) o mesmo total de
                 // peças já configurado, mas no formato certo pra proporção real
@@ -4902,12 +4927,6 @@ body.has-keychain-art #canvas-container {
                 document.getElementById('pzColsVal').value = cols;
                 document.getElementById('pzRowsVal').value = rows;
 
-                // Essa configuração vira a nova base do seletor de escala
-                // (1x/2x/3x...), e o seletor volta pra "1x1" pra refletir isso.
-                pzBaseCols = cols;
-                pzBaseRows = rows;
-                const scaleSelect = document.getElementById('pzScaleSelect');
-                if (scaleSelect) scaleSelect.value = '1';
                 syncPuzzleLimits();
             }
 
@@ -4993,6 +5012,7 @@ body.has-keychain-art #canvas-container {
                 document.title = title + ' | Nollie3D';
                 document.getElementById('lipbalmGroup').style.display = isLipbalm ? 'block' : 'none';
                 document.getElementById('puzzleGroup').style.display = isPuzzle ? 'block' : 'none';
+                if(isPuzzle)syncPuzzleLimits();
                 const nameLabel = document.getElementById('keychainNameLabel');
                 if (nameLabel) nameLabel.textContent = isLipbalm
                     ? 'Nome do porta-batom:'
@@ -9175,7 +9195,6 @@ body.has-keychain-art #canvas-container {
                         visualGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),edge));
                     }
                     delete puzzle.loops;
-                    document.getElementById('pzPieceCountNote').textContent=puzzle.count+(puzzle.rect?' peças':' peças após o recorte');
                     finishPuzzle(resetCamera);
                     return;
                 }
