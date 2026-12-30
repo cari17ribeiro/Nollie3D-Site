@@ -5,6 +5,7 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
     let cache;
     class ArtworkError extends Error {}
     class GridError extends ArtworkError {}
+    class BorderError extends ArtworkError {}
     const fragile = message=>{throw new GridError(message);};
     const fail = message => { throw new ArtworkError(message); };
 
@@ -70,6 +71,42 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         return inside;
     }
 
+    // Mede as manchas ANTES de calcular o tamanho e as cores. Um ponto de
+    // compressão no canto não deve alterar a escala nem ocupar uma cor.
+    function cleanSpecks(inside,w){
+        const queue=new Int32Array(inside.length);
+        // Fila única em memória, inclusive para fundos muito pontilhados.
+        let span=0,largest=0,removed=0,tail=0;
+        function visit(i){
+            if(inside[i]===1){inside[i]=2;queue[tail++]=i;}
+        }
+        for(let start=0;start<inside.length;start++){
+            if(inside[start]!==1)continue;
+            const first=tail;
+            let x0=w,x1=0,y0=inside.length,y1=0;
+            visit(start);
+            for(let j=first;j<tail;j++){
+                const i=queue[j],x=i%w,y=Math.floor(i/w);
+                x0=Math.min(x0,x);x1=Math.max(x1,x);
+                y0=Math.min(y0,y);y1=Math.max(y1,y);
+                if(x)visit(i-1);
+                if(x<w-1)visit(i+1);
+                visit(i-w);visit(i+w);
+            }
+            const count=tail-first,side=Math.max(x1-x0,y1-y0)+1;
+            if(count>largest){span=side;largest=count;}
+            // O canvas mede até 1100 px. Preserve traços finos e alongados.
+            if(count<=24&&side<=9)for(let i=first;i<tail;i++)inside[queue[i]]=count+2;
+        }
+        const threshold=Math.min(largest-1,Math.max(2,span*span*.000018));
+        for(let i=0;i<tail;i++){
+            const index=queue[i],count=inside[index]-2;
+            if(count&&count<=threshold){inside[index]=0;removed++;}
+            else inside[index]=1;
+        }
+        return removed;
+    }
+
     function read(image, limit, stock, aspect=0) {
         const key = [aspect,limit,...stock.map(c=>c.cor)].join();
         if(cache?.image===image && key===cache.key) return cache;
@@ -98,6 +135,7 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
             if(!visible)fail('A imagem está transparente. Envie uma arte visível.');
         }
         const inside=aspect?new Uint8Array(w*h).fill(1):silhouette(pixels,w,h);
+        const removed=aspect?0:cleanSpecks(inside,w);
         const trace=contours().size([w,h]).thresholds([.5]);
         const outlines=aspect?[{outer:[[0,0],[w,0],[w,h],[0,h]],holes:[]}]:flatPolygons(trace(inside));
         if(!outlines.length) fail('Não encontrei o desenho. Escolha uma arte com fundo transparente ou com mais contraste.');
@@ -111,16 +149,38 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         const counts=art.seeds.map(()=>0);
         for(const i of art.labels) if(i>=0) counts[i]++;
         const order=counts.map((_,i)=>i).sort((a,b)=>counts[b]-counts[a]);
-        cache={image,key,art,order,trace,outlines,left,top,right,bottom};
+        cache={image,key,art,order,trace,outlines,left,top,right,bottom,removed};
         return cache;
     }
 
-    function size({image,limit,stock,width,height}){
+    function size({image,limit,stock,width,height,border='auto',gap}){
         const data=read(image,limit,stock,height?width/height:0);
         const {left,top,right,bottom}=data;
         const dx=right-left,dy=bottom-top;
-        const scale=width/Math.max(dx,dy);
-        return {w:height?width:dx*scale,h:height||dy*scale,data};
+        const wide=border==='wide'||(border==='auto'&&data.wideAt===width+':'+gap);
+        const rim=height||border==='none'?0:Math.min(4,Math.max(1.5,width*.018))*(wide?1.8:1);
+        const scale=(width-2*rim)/Math.max(dx,dy);
+        return {w:height?width:dx*scale+2*rim,h:height||dy*scale+2*rim,data,rim,wide};
+    }
+
+    // A borda acompanha uma cor mesmo se o cliente mudar a ordem das alturas.
+    // Prefira branco sem substituir uma cor do desenho ou ultrapassar o limite.
+    function borderedPalette(data,stock,limit){
+        if(data.bordered)return data.bordered;
+        const slots=data.art.slots.slice(),seeds=data.art.seeds.slice();
+        const rgb=stock.map(s=>s.cor.slice(1).match(/../g).map(v=>parseInt(v,16)));
+        const light=i=>rgb[i][0]*.299+rgb[i][1]*.587+rgb[i][2]*.114;
+        const contrast=slots.length===1&&light(slots[0])>210?-1:1;
+        const preferred=ids=>ids.reduce((a,b)=>contrast*(light(b)-light(a))>0?b:a);
+        const best=preferred(rgb.map((_,i)=>i));
+        let borderSlot=slots.indexOf(best);
+        if(borderSlot<0&&slots.length<Math.min(stock.length,limit,4)){
+            borderSlot=slots.length;
+            slots.push(best);seeds.push(rgb[best]);
+        }
+        if(borderSlot<0)borderSlot=slots.indexOf(preferred(slots));
+        const order=[borderSlot,...data.order.filter(i=>i!==borderSlot)];
+        return data.bordered={art:{...data.art,slots,seeds},order,borderSlot};
     }
 
     // Antes de recusar uma grade, varie apenas a posição dos encaixes.
@@ -129,17 +189,27 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         for(let attempt=0;;attempt++){
             try{return buildOnce({...options,seed:options.seed+attempt*7919});}
             catch(error){
+                // Uma borda maior só aumenta o lado menor. A grade escolhida
+                // continua válida e os limites passam a usar a medida final.
+                if(error instanceof BorderError){
+                    const {data,wide}=size(options);
+                    if((options.border??'auto')!=='auto'||wide)throw error;
+                    data.wideAt=options.width+':'+options.gap;
+                    attempt=-1;
+                    continue;
+                }
                 if(options.height || !(error instanceof GridError) || attempt>=3)throw error;
             }
         }
     }
 
-    function buildOnce({kernel,image,stock,limit,width,height,cols,rows,amp,gap,seed,base,step}) {
+    function buildOnce({kernel,image,stock,limit,width,height,cols,rows,amp,gap,seed,base,step,border='auto'}) {
         const {CrossSection}=kernel;
-        const {w,h,data}=size({image,limit,stock,width,height});
-        const {art,order,trace,outlines,left,top,right,bottom}=data;
+        const {w,h,data,rim,wide}=size({image,limit,stock,width,height,border,gap});
+        const {trace,outlines,left,top,right,bottom,removed}=data;
+        const {art,order,borderSlot}=rim?borderedPalette(data,stock,limit):data;
         const fit=plan(w,h,cols,rows,amp,gap);
-        const mm=([x,y])=>[(x-left)*w/(right-left)-w/2,h/2-(y-top)*h/(bottom-top)];
+        const mm=([x,y])=>[(x-left)*(w-2*rim)/(right-left)-w/2+rim,h/2-rim-(y-top)*(h-2*rim)/(bottom-top)];
         const paths=polys=>polys.flatMap(p=>[p.outer,...p.holes].map(loop=>loop.map(mm)));
         const owned=new Set();
         function keep(item){owned.add(item);return item;}
@@ -147,14 +217,40 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
         function section(loops){return keep(new CrossSection(loops,'EvenOdd'));}
         const levels=[];
         try {
-            const shape=section(paths(outlines));
+            const ink=section(paths(outlines));
+            function connected(region){
+                const parts=region.decompose().map(keep);
+                const ok=parts.length===1;
+                parts.forEach(drop);
+                return ok;
+            }
+            // Fechamento progressivo em mm só na base. Alargar e recuar pelo
+            // mesmo valor une vizinhos sem engrossar toda a borda nem alterar
+            // as máscaras da arte. Nunca traçar uma ponte arbitrária pelo vazio.
+            let shape=ink;
+            const joined=!height&&!connected(ink);
+            if(rim){
+                const outline=keep(ink.offset(rim,'Round',2,48));
+                const reach=Math.min(width*.042,8)*(wide?1.8:1);
+                shape=null;
+                for(const fraction of [0,.2,.5,1]){
+                    const radius=reach*fraction;
+                    let candidate=outline;
+                    if(radius){
+                        const grown=keep(outline.offset(radius,'Round',2,48));
+                        const closed=keep(grown.offset(-radius,'Round',2,48));
+                        candidate=keep(closed.add(outline));
+                        drop(grown);drop(closed);
+                    }
+                    const core=keep(candidate.offset(-(minNeck(.2)+gap)/2,'Round',2,16));
+                    const holdsTogether=connected(candidate)&&connected(core);
+                    drop(core);
+                    if(holdsTogether){shape=candidate;break;}
+                    if(candidate!==outline)drop(candidate);
+                }
+                if(!shape)throw new BorderError('A borda não conseguiu unir as partes. Escolha Retangular para manter o desenho inteiro.');
+            }else if(joined)fail('Ative a borda automática para unir as partes do desenho ou escolha Retangular.');
             const cells=buildPuzzlePieces(rows,cols,w,h,amp,0,seed);
-            // Os contornos de uma imagem já recortada precisam formar um só
-            // tabuleiro, sem partes flutuantes no espaço vazio.
-            const whole=shape.decompose().map(keep);
-            if(whole.filter(s=>s.area()>=.03).length>1)
-                fail('A arte tem partes soltas. Use um desenho unido ou escolha Retangular.');
-            for(const part of whole)drop(part);
             const pieces=[];
             for(const {outer,row,col} of cells) {
                 const tile=section([outer.map(([x,y])=>[x-w/2,h/2-y])]);
@@ -169,42 +265,69 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
             // folga. Os dois lados do encaixe partem da mesma curva.
             const minimum=Math.max(10,Math.min(65,w*h/(cols*rows)*.14));
             pieces.sort((a,b)=>a.area-b.area);
-            if(!height)for(const p of pieces) {
+            // Depois de unir duas células as novas vizinhas podem estar fora
+            // da linha/coluna original. Confira o contato real e reavalie a união.
+            const pending=height?[]:pieces.slice();
+            for(const p of pending) {
                 if(!p.island) continue;
+                p.visited=true;
                 // Verifique também as pontas que só se soltam depois de abrir a folga.
                 let region=p.island;
+                let reach=.06;
                 if(p.area>=minimum){
                     const test=keep(p.island.offset(-gap/2,'Round',2,16));
                     const fragments=test.decompose().map(keep);
                     drop(test);
-                    region=fragments.find(part=>part.area()<6 || !holds(part,.2));
-                    for(const f of fragments) if(f!==region)drop(f);
+                    region=null;
+                    reach=gap/2+.08;
+                    for(const part of fragments){
+                        if(part.area()<6){region=part;break;}
+                        const cores=usableCores(part,.2);
+                        if(cores.length>1){
+                            // Reforce a ponta frágil, não a maior borda da peça.
+                            region=cores.reduce((a,b)=>a.area()<b.area()?a:b);
+                            reach+=minNeck(.2)/2;
+                        }else if(!cores.length||cores[0].area()<1)region=part;
+                        for(const c of cores)if(c!==region)drop(c);
+                        if(region)break;
+                    }
+                    for(const f of fragments)if(f!==region)drop(f);
                     if(!region)continue;
                 }
-                const band=keep(region.offset(region===p.island ? .06 : gap+.1,'Round',2,16));
+                const band=keep(region.offset(reach,'Round',2,16));
                 if(region!==p.island)drop(region);
-                let best=null,score=.01;
+                const bounds=band.bounds();
+                let best=null,score=.001;
                 for(const q of pieces){
-                    if(!q.island || Math.abs(q.row-p.row)+Math.abs(q.col-p.col)!==1) continue;
+                    if(!q.island||p===q)continue;
+                    const box=q.bounds??=q.island.bounds();
+                    if(box.max[0]<bounds.min[0]||box.min[0]>bounds.max[0]||
+                       box.max[1]<bounds.min[1]||box.min[1]>bounds.max[1])continue;
                     const contact=keep(band.intersect(q.island));
                     const area=contact.area();drop(contact);
                     if(area>score){best=q;score=area;}
                 }
                 drop(band);
                 if(best){
-                    const joined=keep(best.island.add(p.island));
+                    const merged=keep(best.island.add(p.island));
+                    if(!connected(merged)){drop(merged);continue;}
                     drop(best.island); drop(p.island);p.island=null;
-                    best.island=joined;best.area=joined.area();
+                    best.island=merged;best.area=merged.area();best.bounds=null;
+                    if(best.visited)pending.push(best);
                 }
             }
             // Confere os recortes reais da borda. Se uma contração pela
             // meia largura mínima separar dois pedaços, há um elo frágil.
-            function holds(part,nozzle){
+            function usableCores(part,nozzle){
                 const core=keep(part.offset(-minNeck(nozzle)/2,'Round',2,12));
                 const cores=core.decompose().map(keep);
-                const usable=cores.filter(c=>c.area()>.25);
+                drop(core);
+                return cores.filter(c=>{if(c.area()>.25)return true;drop(c);return false;});
+            }
+            function holds(part,nozzle){
+                const usable=usableCores(part,nozzle);
                 const ok=usable.length===1 && usable[0].area()>=1;
-                cores.forEach(drop);drop(core);
+                usable.forEach(drop);
                 return ok;
             }
             const loops=[];
@@ -238,11 +361,14 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
             let z=0;
             for(let i=0;i<order.length;i++){
                 if(i){
-                    for(let k=0;k<mask.length;k++)mask[k]=art.labels[k]>=0 && rank[art.labels[k]]>=i;
+                    // Se a borda estiver acima da base, ela inclui a região
+                    // externa à imagem. Retire apenas as cores já finalizadas.
+                    const outside=rim>0&&rank[borderSlot]>=i;
+                    for(let k=0;k<mask.length;k++)mask[k]=art.labels[k]>=0 && ((rank[art.labels[k]]>=i)!==outside);
                     const polys=flatPolygons(trace(mask));
                     if(polys.length>4500)fail('Há detalhes demais para recortar. Tente menos cores ou uma arte com áreas maiores.');
                     const color=section(paths(polys));
-                    support=keep(support.intersect(color));drop(color);
+                    support=keep(outside?support.subtract(color):support.intersect(color));drop(color);
                 }
                 if(support.isEmpty()||support.area()<.02)fail('Uma cor ficou só entre as peças. Reduza a quantidade de cores ou mude a divisão.');
                 const depth=i?step:base;
@@ -258,7 +384,7 @@ window.NolliePuzzle = function ({contours, flatPolygons, flatRegions, flatBorder
                 z+=depth;
                 drop(clean);drop(solid);
             }
-            return {...fit,rect:!!height,levels,count,step,base,art,order,loops};
+            return {...fit,rect:!!height,levels,count,step,base,art,order,loops,rim,borderSlot,joined,removed,border,wide};
         } finally {for(const obj of owned)obj.delete();}
     }
     // Orca, Ender 3 V3 SE, 0,2 mm, passo de 0,10. No recorte de

@@ -62,3 +62,51 @@ assert(!board(155,155,.2,[1,2,3,4]).fitsEnder);
 assert(board(155,155,.4,[1,2,3,4]).fitsEnder);
 assert(board(200,200,.2,[1]).fitsEnder);
 console.log('Limites e tempo do quebra-cabeça conferidos.');
+
+// Exercita a geometria real com um desenho monocromático em duas partes.
+// O canvas e a grade são mínimos para o teste rodar também sem navegador.
+async function validarBorda() {
+    const kernel=await new Script(read('geradores/manifold-3.3.2.js')+';NollieSolid').runInThisContext().default();
+    kernel.setup();
+    let image;
+    const document={createElement:()=>({getContext:()=>({
+        drawImage:img=>{image=img;},
+        getImageData:()=>({data:image.pixels})
+    })})};
+    // O módulo de geometria reconhece vetores com instanceof Array.
+    const api=new Script('(function(window,document){'+read('geradores/quebra-silhueta.js')+';return window})').runInThisContext()({},document);
+    const cut=api.NolliePuzzle({
+        contours:preview.contours,
+        flatPolygons:paths=>Array.from(paths[0].coordinates,([outer,...holes])=>({outer:Array.from(outer),holes})),
+        flatRegions:(_,inside)=>({slots:[0],seeds:[[0,0,0]],labels:Int8Array.from(inside,p=>p?0:-1)}),
+        buildPuzzlePieces:(rows,cols,w,h)=>Array.from({length:rows*cols},(_,i)=>{
+            const dx=w/cols,dy=h/rows,x=i%cols*dx,y=Math.floor(i/cols)*dy;
+            return {outer:[[x,y],[x+dx,y],[x+dx,y+dy],[x,y+dy]]};
+        })
+    });
+    function sample(gap){
+        const pixels=new Uint8ClampedArray(1100*1100*4);
+        for(let y=160;y<940;y++)for(let x=160;x<940;x++)
+            if(x<550-gap/2||x>=550+gap/2)pixels[4*(y*1100+x)+3]=255;
+        pixels[3]=255;
+        return {width:1100,height:1100,pixels};
+    }
+    const opt={kernel,image:sample(10),stock:[{cor:'#111111'},{cor:'#ffffff'}],limit:2,width:150,height:0,
+        cols:2,rows:2,amp:.22,gap:.28,seed:17,base:3,step:.4,border:'auto'};
+    const result=cut.build(opt);
+    assert.equal(result.count,4);
+    assert.equal(result.removed,1);
+    assert(result.joined&&!result.wide&&result.rim>0);
+    assert.equal(result.w,150);
+    assert.equal(result.levels.length,2);
+    assert.equal(result.levels[0].color.cor,'#ffffff');
+    assert(result.levels[0].volume/3>result.levels[1].volume/.4);
+    result.order.reverse();
+    assert.equal(cut.build(opt).levels[1].color.cor,'#ffffff');
+    assert.throws(()=>cut.build({...opt,border:'none'}),/borda automática/);
+    assert(cut.build({...opt,image:sample(120)}).wide);
+    assert.throws(()=>cut.build({...opt,image:sample(400)}),/Retangular/);
+    assert.equal(cut.build({...opt,image:sample(0),border:'none'}).rim,0);
+    console.log('Limpeza, união, cores e limites da borda conferidos.');
+}
+validarBorda().catch(error=>{console.error(error);process.exitCode=1;});

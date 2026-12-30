@@ -1267,9 +1267,9 @@ body.has-keychain-art #canvas-container {
 
 -->
 <script defer src="cores-nollie.js?v=estoque2"></script>
-<link rel="stylesheet" href="geradores/painel.css?v=pecas19">
-<script defer src="geradores/quebra-silhueta.js?v=pecas19"></script>
-<script defer src="geradores/painel.js?v=pecas19"></script>
+<link rel="stylesheet" href="geradores/painel.css?v=borda20">
+<script defer src="geradores/quebra-silhueta.js?v=borda20"></script>
+<script defer src="geradores/painel.js?v=borda20"></script>
 </head>
     <body>
         <script>
@@ -4001,7 +4001,7 @@ body.has-keychain-art #canvas-container {
             function modeForLocation() { return generatorRoutes.get(location.hash) || 'relevo'; }
             let productMode = modeForLocation();
             const cutPuzzle = window.NolliePuzzle?.({contours, flatPolygons, flatRegions, flatBorder, buildPuzzlePieces});
-            const puzzleOptions = {cut:true, classic:false, limit:4, step:.4, size:150, manual:true};
+            const puzzleOptions = {cut:true, classic:false, limit:4, step:.4, size:150, manual:true, border:'auto'};
             function silhouetteMode(){ return productMode==='puzzle' && puzzleOptions.cut; }
             function layeredPuzzle(){ return productMode==='puzzle' && (puzzleOptions.cut||!puzzleOptions.classic); }
             function updateCutPuzzle(reset=false){
@@ -4785,7 +4785,7 @@ body.has-keychain-art #canvas-container {
             function syncPuzzleLimits(){
                 if(productMode!=='puzzle'||!cutPuzzle)return;
                 const cut=silhouetteMode();
-                const args={image:cachedUploadedImage,limit:puzzleOptions.limit,stock:flatStock,
+                const args={image:cachedUploadedImage,limit:puzzleOptions.limit,stock:flatStock,border:puzzleOptions.border,gap:puzzleGap(),
                     width:cut?puzzleOptions.size:pzValue('Width'),height:cut?0:pzValue('Height')};
                 let w=args.width,h=args.height||w;
                 if(cut&&args.image){
@@ -5638,7 +5638,7 @@ body.has-keychain-art #canvas-container {
                 if(productMode==='puzzle'){
                     const grid=layeredPuzzle()?exportGroup.userData.puzzle:exportGroup.userData.puzzleFit;
                     return !!grid && (downloadOnly || grid.fitsEnder!==false) && grid.cols===pzValue('Cols') && grid.rows===pzValue('Rows') &&
-                        (silhouetteMode()?Math.abs(Math.max(grid.w,grid.h)-puzzleOptions.size)<.001:
+                        (silhouetteMode()?grid.border===puzzleOptions.border && Math.abs(Math.max(grid.w,grid.h)-puzzleOptions.size)<.001:
                             grid.w===pzValue('Width') && grid.h===pzValue('Height'));
                 }
                 if(!isKeychain())return true;
@@ -9152,9 +9152,10 @@ body.has-keychain-art #canvas-container {
                 if(layeredPuzzle()){
                     const puzzle=cutPuzzle.build({kernel:solidKernel,image:cachedUploadedImage,stock:flatStock,
                         width:silhouetteMode()?puzzleOptions.size:boardW,height:silhouetteMode()?0:boardH,
-                        cols,rows,amp:tabAmpFrac,gap:kerfMm,
+                        cols,rows,amp:tabAmpFrac,gap:kerfMm,border:puzzleOptions.border,
                         seed,base:Math.ceil(thickness*5)/5,step:puzzleOptions.step,limit:puzzleOptions.limit});
                     exportGroup.userData.puzzle=puzzle;
+                    if(puzzle.wide && puzzle.border==='auto')syncPuzzleLimits();
                     currentBaseMaterial=currentReliefMaterial=null;
                     for(const [i,level] of puzzle.levels.entries()){
                         const geometry=new THREE.BufferGeometry();
@@ -10847,6 +10848,7 @@ body.has-keychain-art #canvas-container {
                     const grid=puzzle||exportGroup?.userData.puzzleFit;
                     if(grid)linhas.push('Grade: '+grid.cols+' × '+grid.rows+' · '+(grid.nozzle===.2?'Alta precisão':'Padrão'));
                     if (puzzle) {
+                        if(!puzzle.rect)linhas.push(puzzle.rim?'Borda '+(puzzle.wide?'larga':'automática')+' · '+puzzle.levels.find(t=>t.slot===puzzle.borderSlot).color.nome:'Sem borda');
                         linhas.push('Cores e alturas do topo: '+puzzle.levels.map(t=>displayColorName(t.color.nome)+' ('+t.top.toFixed(1)+' mm)').join(' → '));
                         if(catalogStatus)linhas.push('Cores da prévia sujeitas a confirmação.');
                     } else if (isPuzzle) {

@@ -453,7 +453,21 @@ for(const b of [layeredButton,classicButton]){
  }
  styles.append(b)
 }
-format.append(formats,styles,cutInfo)
+const borderRow=el('div','pzBorder')
+const borderLabel=el('label','','Borda')
+const borderSelect=el('select','')
+borderLabel.htmlFor=borderSelect.id='pzBorder'
+for(const [key,name] of [['auto','Automática'],['wide','Larga'],['none','Sem borda']]){
+ borderSelect.add(new Option(name,key,false,key===pzConfig.border))
+}
+borderSelect.onchange=()=>{
+ pzConfig.border=borderSelect.value
+ app.updateCutPuzzle(true)
+}
+borderRow.append(borderLabel,borderSelect)
+const borderNote=el('div','pzBorderNote')
+borderNote.setAttribute('role','status')
+format.append(formats,styles,borderRow,cutInfo,borderNote)
 const gridSummary=el('div','pzSummary')
 gridSummary.append(measured,fitWarning)
 get('pzColsInput').closest('.slider-container').previousElementSibling.before(gridSummary)
@@ -505,6 +519,7 @@ function updatePuzzlePanel(){
  rectangle.setAttribute('aria-pressed',String(!cut))
  contour.setAttribute('aria-pressed',String(cut))
  styles.hidden=cut
+ borderRow.hidden=!cut
  classicButton.setAttribute('aria-pressed',String(!layered))
  layeredButton.setAttribute('aria-pressed',String(layered))
  pieceDraw.hidden=!active||layered
@@ -514,9 +529,13 @@ function updatePuzzlePanel(){
  updateDownload()
  const p=active&&hasModel()?app.group?.userData?.puzzle:null
  const grid=p||(active&&hasModel()?app.group?.userData?.puzzleFit:null)
+ const widened=p?.wide&&p.border==='auto'
+ borderNote.hidden=!(cut&&p&&(p.joined||p.removed||widened))
+ const note=borderNote.hidden?'':widened?'Ampliamos a borda para unir o desenho.':p.joined?'A borda uniu as partes do desenho.':'Removemos pontos soltos do fundo.'
+ if(borderNote.textContent!==note)borderNote.textContent=note
  const fine=grid?.nozzle===.2
  const precision=fine&&grid.fitsEnder?' · Alta precisão incluída no preço':''
- cutInfo.hidden=!layered
+ cutInfo.hidden=!layered||(!p&&get('meshState').dataset.state==='error')
  cutInfo.textContent=p?p.count+' peças · '+p.w.toFixed(1).replace('.',',')+' × '+p.h.toFixed(1).replace('.',',')+' mm · '+p.levels.length+(p.levels.length===1?' cor':' cores'):
     cut?'Use um PNG transparente ou uma arte com fundo liso.':'A imagem inteira vai no retângulo. Escolha as cores na aba Cores.'
  measured.textContent=grid?grid.count+' peças'+precision:cut?'A proporção da arte será mantida.':'Os limites acompanham o tamanho dos encaixes.'
@@ -558,7 +577,8 @@ function updatePuzzlePanel(){
  if(!p)return
  for(const [i,t] of p.levels.entries()){
    const row=el('div','pzLevel')
-   const title=el('span','pzName',i===0?'Base':i===p.levels.length-1?'Topo':'Nível '+(i+1))
+   const level=i===0?'Base':i===p.levels.length-1?'Topo':'Nível '+(i+1)
+   const title=el('span','pzName',level+(p.borderSlot===t.slot?' · Borda':''))
    title.append(el('span','pzHeight',t.top.toFixed(1).replace('.',',')+' mm'))
    const sample=el('span','pzSwatch')
    sample.style.backgroundColor='rgb('+t.rgb.join(',')+')'

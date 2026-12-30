@@ -593,7 +593,10 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 #ui-container .pzLevel{display:grid;align-items:center;grid-template-columns:18px 12px 18px minmax(0,1fr) auto auto;gap:5px;border-top:1px solid var(--stroke);padding:8px 0}
 #ui-container .pzName{grid-column:1/-1;color:var(--sea);font:800 13px Nunito}
 #ui-container .pzSwatch{width:18px;height:18px;display:block;border:1px solid #452e1b33;border-radius:50%}
-#ui-container :is(.pzColors,.pzFile) select{min-width:0;margin:0;padding:6px;font:700 14px Nunito;width:100%;background:white;color:var(--ink);border:1px solid var(--stroke);border-radius:9px;min-height:36px}
+#ui-container :is(.pzColors,.pzFile,.pzBorder) select{min-width:0;margin:0;padding:6px;font:700 14px Nunito;width:100%;background:white;color:var(--ink);border:1px solid var(--stroke);border-radius:9px;min-height:36px}
+#ui-container .pzBorder{display:grid;align-items:center;grid-template-columns:auto 1fr;gap:12px;margin-top:8px}
+#ui-container .pzBorder label{margin:0;color:var(--ink);font:800 14px Nunito}
+#ui-container .pzBorderNote{text-align:center;color:var(--sea);font:800 13px/1.35 Nunito;margin-top:4px}
 #ui-container .pzDepth,#ui-container .pzFile label{display:grid;font:800 14px Nunito;gap:5px;margin:9px 0}
 #ui-container .pzColors .field-note,#ui-container .pzFile .field-note{margin:9px 0}
 #ui-container .pzStyles{margin-top:6px}
