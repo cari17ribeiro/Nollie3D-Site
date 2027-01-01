@@ -32,6 +32,24 @@ function checkPage(file) {
 
 const editor = checkPage('personalizar.html');
 checkPage('bolinha-de-natal.html');
+const letreiro = checkPage('letreiro.html');
+for (const page of ['index.html','personalizar.html','bolinha-de-natal.html','gravar-nfc.html']) {
+    assert(read(page).includes('href="letreiro.html"'), 'Falta link para o letreiro em ' + page);
+}
+for (const [,font] of read('geradores/letreiro.css').matchAll(/url\((fontes\/[^)]+)\)/g)) {
+    assert(statSync(resolve(root, 'geradores',font)).size > 0);
+}
+assert((letreiro.match(/data-font=/g)||[]).length >= 4);
+assert((letreiro.match(/data-basefont=/g)||[]).length >= 3);
+const modelContext = {window:{},document:{createElement:()=>({getContext(){}})}};
+new Script(read('geradores/letra-modelo.js')).runInNewContext(modelContext);
+const letters = modelContext.window.LetreiroModelo({},{});
+const rect = (x,w,angle=0) => ({x,y:0,angle,size:1,dims:{w,h:10},layers:[[[[0,0],[w,0],[w,10],[0,10]]]]});
+assert(letters.fits([rect(0,210)],180));
+assert(!letters.fits([rect(0,211,45)],180)); // STL sem rotação
+assert(!letters.fits([rect(0,120),rect(180,31)],180)); // montagem
+assert(!letters.fits([rect(0,190)],200)); // mudança de altura
+assert(letters.fits([rect(0,190)],150));
 const preview = require('node:vm').runInNewContext(read('geradores/preview-160.js') + '\nNolliePreview');
 for (const name of ['OrbitControls', 'STLExporter', 'contours', ...Array.from(editor.matchAll(/\bTHREE\.(\w+)/g), m => m[1])]) {
     assert(name in preview, 'Recrie o pacote de prévia para incluir ' + name);

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Letreiro de nascimento personalizado | Nollie 3D</title>
+<meta name="description" content="Monte um letreiro com a inicial, o nome e os primeiros detalhes do bebê. Escolha suas cores, mova os enfeites e veja o orçamento.">
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="geradores/painel.css?v=letra1">
+<link rel="stylesheet" href="geradores/letreiro.css?v=letra1">
+<script defer src="cores-nollie.js?v=estoque2"></script>
+<script defer src="geradores/painel.js?v=letra1"></script>
+<script defer src="geradores/preview-160.js"></script>
+<script defer src="geradores/manifold-3.3.2.js"></script>
+<script defer src="geradores/zip.js"></script>
+<script defer src="geradores/letra-modelo.js?v=letra1"></script>
+<script defer src="geradores/letreiro.js?v=letra1"></script>
+</head>
+<body id="letreiro">
+<header class="top-nav nollie-header">
+ <a class="logo" href="index.html#inicio"><img src="geradores/nollie.png" alt=""><span class="logo-text">NOLLIE<span>3D</span><small>DO DIGITAL PARA O REAL</small></span></a>
+ <nav id="nollieNav" class="nollie-nav" aria-label="Navegação principal">
+  <a href="index.html#inicio">Início</a><a href="index.html#modelos">Modelos</a><a href="index.html#ideia">Sua Ideia</a><span class="nav-divider"></span>
+  <a class="generator-tab" href="personalizar.html?v=letra1#chaveiros-em-relevo">Chaveiros em relevo</a>
+  <a class="generator-tab" href="personalizar.html?v=letra1#chaveiros-lisos">Chaveiros lisos</a>
+  <a class="generator-tab" href="personalizar.html?v=letra1#porta-batons">Porta-batons</a>
+  <a class="generator-tab" href="personalizar.html?v=letra1#quebra-cabecas">Quebra-cabeças</a>
+  <a class="generator-tab" href="bolinha-de-natal.html?v=letra1">Bola de Natal</a>
+  <a class="generator-tab active" aria-current="page" href="letreiro.html">Nascimento</a>
+  <span class="nav-divider"></span><a class="nfc-tab-link" href="gravar-nfc.html">Gravar NFC</a>
+ </nav>
+ <button id="menu" aria-controls="nollieNav" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+</header>
+<main>
+ <section id="preview" aria-label="Prévia do letreiro">
+  <div id="stage">
+   <canvas id="front" aria-label="Prévia. Arraste o nome e os enfeites. Também é possível mover em Posição."></canvas>
+   <div id="orbit" hidden></div>
+   <span id="loading" role="status">Preparando o letreiro…</span>
+  </div>
+  <div class="guide" id="guide">Arraste os detalhes para mudar de lugar</div>
+  <div class="viewTools">
+   <button id="less" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+   <button id="center" aria-label="Centralizar e ajustar"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+   <button id="plus" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+   <button id="turn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg><span>Girar</span></button>
+  </div>
+  <output id="notice" hidden></output>
+ </section>
+ <aside id="controls" aria-label="Personalização">
+  <div class="heading"><h1>Letreiro de <em>nascimento</em></h1><button id="restart" title="Voltar ao exemplo" aria-label="Voltar ao exemplo"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button></div>
+  <nav class="tabs" aria-label="Opções de personalização">
+   <button data-page="birth" aria-pressed="true"><svg viewBox="0 0 40 28"><path fill="#fff9e7" d="M7 5h26v19H7z"/><path fill="#ffc763" d="M7 5h26v6H7z"/><path d="M13 2v6m14-6v6"/><path fill="#ee7346" d="M20 21q-9-6-3-7 2 0 3 2 3-4 5-1 2 2-5 6Z"/></svg>Dados</button>
+   <button data-page="design" aria-pressed="false"><svg viewBox="0 0 40 28"><circle cx="12" cy="15" r="8" fill="#f19461"/><circle cx="20" cy="11" r="8" fill="#ffcf64"/><circle cx="28" cy="16" r="8" fill="#57b2a7"/></svg>Estilo</button>
+   <button data-page="place" aria-pressed="false"><svg viewBox="0 0 40 28"><path d="M20 2v24M8 14h24M16 6l4-4 4 4m-8 16 4 4 4-4M12 10l-4 4 4 4m16-8 4 4-4 4"/><circle cx="20" cy="14" r="4" fill="#ffc763"/></svg>Posição</button>
+   <button data-page="size" aria-pressed="false"><svg viewBox="0 0 40 28"><g transform="rotate(-28 20 14)"><rect x="5" y="8" width="30" height="12" rx="2" fill="#ffce78"/><path d="M10 8v6m5-6v4m5-4v6m5-6v4m5-4v6"/></g></svg>Medidas</button>
+  </nav>
+  <div class="scroll">
+   <section id="birth">
+    <div class="styles" aria-label="Modelo"><button data-model="initial" aria-pressed="true">Com inicial</button><button data-model="name" aria-pressed="false">Só o nome</button></div>
+    <div class="row nameRow">
+     <label>Nome completo<input type="text" id="baby" autocomplete="off" value="Elisa" placeholder="Ex. Elisa Moreira" required aria-describedby="nameFit"></label>
+     <label>Inicial<select id="letter" aria-label="Inicial"></select></label>
+    </div>
+    <p class="hint" id="nameFit"></p>
+    <div id="decorations">
+    <div class="subheading"><h2>Detalhes do nascimento</h2><button id="empty" class="minor">Limpar</button></div>
+    <div class="row">
+     <label>Data<input id="date" type="date" value="2026-05-14"></label>
+     <label>Horário<input id="time" type="time" value="20:31"></label>
+     <label>Peso (g)<input id="weight" type="number" inputmode="numeric" value="3210" min="1" max="9999" step="1" placeholder="3.210"></label>
+     <label>Comprimento (cm)<input id="length" type="number" inputmode="decimal" value="49" min="1" max="99.9" step="0.1" placeholder="49"></label>
+    </div>
+    <p class="hint">Deixe em branco o que preferir não mostrar.</p>
+    <label class="toggle"><svg viewBox="0 0 42 28" aria-hidden="true"><g fill="#f8ae73"><path d="M12 8c-8 3-2 10-1 14s8 3 7-2-1-14-6-12Zm18 0c8 3 2 10 1 14s-8 3-7-2 1-14 6-12Z"/><circle cx="15" cy="4" r="2.1"/><circle cx="9" cy="5" r="1.5"/><circle cx="5" cy="8" r="1.2"/><circle cx="27" cy="4" r="2.1"/><circle cx="33" cy="5" r="1.5"/><circle cx="37" cy="8" r="1.2"/></g></svg>Pezinhos com coração<input id="feet" type="checkbox" role="switch" checked></label>
+    <div class="ornament">
+     <input type="file" id="image" accept="image/png,image/jpeg,image/webp" hidden>
+     <button id="upload" disabled><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="20" height="20" rx="4" fill="#fffdf2"/><path d="m3 20 6-7 5 5 3-3 5 5v2q0 3-4 3H6q-3 0-3-3Z" fill="#98cfc5"/><circle cx="14" cy="10" r="2" fill="#ffbb4a"/><path d="M18 5h9m-4.5-4.5v9"/></svg><span>Enfeite com minha imagem</span></button>
+     <button id="removeArt" class="minor" hidden>Remover</button>
+     <p class="hint" id="artStatus" role="status">Envie uma ilustração em PNG, JPG ou WebP. Prefira fundo transparente ou liso.</p>
+    </div>
+    </div>
+    <button class="next" data-go="design">Escolher fontes e cores <span aria-hidden="true">→</span></button>
+   </section>
+   <section id="design" hidden>
+    <h2>Fonte da inicial</h2>
+    <div class="styles initials"><button data-basefont="Slab">Clássica</button><button data-basefont="Fredoka">Redonda</button><button data-basefont="Nunito">Moderna</button></div>
+    <h2>Fonte do nome</h2>
+    <div class="styles names"><button data-font="Pacifico">Cursiva</button><button data-font="Fredoka">Redonda</button><button data-font="Nunito">Moderna</button><button data-font="Slab">Clássica</button></div>
+    <div id="palette"></div><p id="stock" class="hint"></p>
+    <button class="next" data-go="place">Organizar detalhes <span aria-hidden="true">→</span></button>
+    <button class="next" data-go="size" hidden>Escolher tamanho <span aria-hidden="true">→</span></button>
+   </section>
+   <section id="place" hidden>
+    <h2>Organize o letreiro</h2>
+    <p class="hint">Arraste na prévia ou ajuste a peça aqui.</p>
+    <label>Peça<select id="piece"></select></label>
+    <div id="sliders"></div>
+    <button id="auto" class="next">Organizar automaticamente</button>
+   </section>
+   <section id="size" hidden>
+    <h2>Tamanho da inicial</h2>
+    <div class="styles" id="heights"><button data-height="150">15 cm</button><button data-height="180" aria-pressed="true">18 cm</button><button data-height="200">20 cm</button></div>
+    <p id="dimensions"></p>
+    <label>Quantidade<input type="number" min="1" max="100" value="1" step="1" inputmode="numeric" id="qty"></label>
+    <p id="pricing"></p>
+    <details><summary>Informações técnicas</summary><p id="technical"></p><p>Área útil de 21 × 21 cm. O ZIP contém o modelo em STL, um guia e uma imagem.</p></details>
+   </section>
+  </div>
+ </aside>
+</main>
+<footer>
+ <button id="budget" data-go="size" aria-label="Ver orçamento e quantidade"><span id="labelPrice">Orçamento</span><strong id="price" aria-live="polite">Calculando…</strong></button>
+ <button id="download" disabled><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Baixar<span> modelo</span></button>
+ <button id="order" disabled>Encomendar <span aria-hidden="true">→</span></button>
+</footer>
+<dialog id="confirm">
+ <form method="dialog"><button class="close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form>
+ <h2>Confira seu letreiro</h2>
+ <p id="summary"></p><strong id="total"></strong>
+ <p>O arquivo inclui os dados do bebê. Baixe e anexe o ZIP na conversa com a Nollie para confirmar o pedido. O frete é combinado à parte.</p>
+ <button id="orderDownload" class="next">Baixar arquivo do pedido</button>
+ <a id="whatsapp" rel="noopener noreferrer" target="_blank" hidden>Continuar no WhatsApp →</a>
+</dialog>
+</body></html>

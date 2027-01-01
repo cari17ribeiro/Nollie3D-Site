@@ -1,0 +1,430 @@
+// O projeto fica em memória. Só o botão de confirmação abre o WhatsApp.
+(()=>{
+ 'use strict';
+ const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
+ const T=window.NolliePreview, front=$('front'), c=front.getContext('2d'),stage=$('stage');
+ const fmt=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:1});
+ const clamp=(x,l,h)=>Math.min(h,Math.max(l,x)),rad=Math.PI/180;
+ const slots={letter:'Inicial',paper:'Nome e fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números'};
+ const styles={Slab:'Clássica',Pacifico:'Cursiva',Fredoka:'Redonda',Nunito:'Moderna'};
+ let basefont='Slab',art=null,uploadId=0,reading=false,onlyName=false;
+ const artHint=$('artStatus').textContent;
+ const defaults={letter:'#2e0daf',paper:'#ffffff',accent:'#c9972f',ink:'#171717'};
+ const colors={...defaults};
+ let inventory=[],live=false,ready=false,busy=true,valid=false,dirty=false;
+ let kit,parts=[],built=[],font='Pacifico',height=180,selected='name',zoom=1,drag=null,timer,three=null,turn=false,quote=null;
+ const ui={x:0,y:0,s:1};
+ const fields=['date','time','weight','length'];
+ const byId=id=>parts.find(p=>p.id===id);
+ const label=slot=>inventory.find(x=>x.cor===colors[slot])?.nome||colors[slot];
+ const pos=p=>({x:p.x,y:p.y,size:p.size,angle:p.angle});
+ const settings=()=>Object.fromEntries(parts.map(p=>[p.id,pos(p)]));
+ const fullName=()=>$('baby').value.trim().replace(/\s+/gu,' ').normalize('NFC');
+ function read(){
+   const name=fullName();
+   if(onlyName)return {onlyName,name,font,base:name.normalize('NFD')[0]?.toUpperCase()};
+   return {name,font,basefont,art,base:$('letter').value||name.normalize('NFD')[0]?.toUpperCase(),feet:$('feet').checked,...Object.fromEntries(fields.map(id=>[id,$(id).value]))};
+ }
+ function dataError(v){
+   if(!v.name)return 'Digite o nome do bebê.';
+   if(v.name.length>80)return 'O nome pode ter até 80 caracteres. Abrevie um dos sobrenomes.';
+   if(!/^[A-Za-zÀ-ÖØ-öø-ÿ]+(?:[ ’'-][A-Za-zÀ-ÖØ-öø-ÿ]+)*$/u.test(v.name)||!/[A-Z]/.test(v.base))return 'Use letras, espaços, hífen ou apóstrofo no nome.';
+   if(!onlyName&&fields.some(id=>!$(id).validity.valid))return 'Confira a data, o horário, o peso e o comprimento.';
+   if(v.date&&!/^\d{4}-\d{2}-\d{2}$/.test(v.date))return 'Confira o ano de nascimento.';
+   return '';
+ }
+ function alertUser(msg){
+   $('notice').textContent=msg;$('notice').hidden=!msg;
+ }
+ function enable(){
+   const qty=$('qty').valueAsNumber, qtyOK=$('qty').validity.valid&&Number.isInteger(qty);
+   $('order').disabled=!valid||busy||reading||!live||!qtyOK||!quote;
+   $('download').disabled=!valid||busy||reading||!built.length;
+   $('turn').disabled=$('download').disabled;
+   $('labelPrice').textContent=qtyOK?'Orçamento · '+qty+' un.':'Orçamento';
+   $('price').textContent=busy?'Calculando…':!valid?'Ajuste a peça':!qtyOK?'Veja a quantidade':fmt(quote.total);
+ }
+ function price(){
+   if(!valid||!built.length){quote=null;$('pricing').textContent='Ajuste o letreiro para ver o orçamento.';$('technical').textContent=$('dimensions').textContent='';enable();return}
+   const ornaments=built.filter(b=>b.level.length>1);
+   const labels=ornaments.reduce((u,b)=>u+b.volume,0)/1000;
+   const cm3=id=>built.find(p=>p.id===id).volume/1000;
+   // Com 15% no miolo, 3 paredes e 3 camadas de topo e fundo, o fatiamento
+   // de E e M consumiu cerca de 32% do volume da inicial. Reservar também
+   // material para as laterais de letras estreitas e para os rebaixos.
+   let perimeter=0;
+   for(const ring of parts[0].layers[0]){
+     let prev=ring.at(-1);
+     for(const pt of ring){perimeter+=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]);prev=pt}
+   }
+   const base=onlyName?0:cm3('base'),sides=perimeter*height/180*1.35*8.8/1000;
+   const body=Math.min(base,Math.max(base*.38,base*.30+sides))+cm3('name');
+   const layers=Object.keys(slots).filter(k=>built.some(p=>p.level.includes(k)));
+   const changes=layers.filter((a,i)=>i&&colors[a]!==colors[layers[i-1]]).length;
+   // Mesmo piso dos geradores da Nollie. Enfeites finos têm uma reserva de tempo própria.
+   const grams=1.24*(body+labels)+5*changes;
+   const hours=body/10+Math.max(labels/3,ornaments.length*.5)+.15*changes;
+   const unit=Math.ceil(100*Math.max(10,3*(grams*.1+hours*(.095*.9146+.50))))/100;
+   const qty=$('qty').valueAsNumber, total=unit*qty+6;
+   const dim=kit.bounds(parts.flatMap(kit.plan));
+   const size=num(dim.w*height/1800)+' × '+num(dim.h*height/1800)+' cm';
+   quote={unit,total,qty,size};
+   $('dimensions').textContent='Medidas aproximadas de '+size+' (largura × altura).';
+   $('pricing').textContent=$('qty').validity.valid&&Number.isInteger(qty)?'Primeiro letreiro por '+fmt(unit+6)+'. Cada cópia por '+fmt(unit)+'. Frete à parte.':'Escolha de 1 a 100 unidades.';
+   $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm.':'Inicial de 10 mm com 15% de preenchimento e 3 paredes.')+(ornaments.length?' Para os enfeites, use bico de 0,2 mm.':'');
+   enable();
+ }
+ function palette(){
+   const box=$('palette');box.replaceChildren();
+   for(const [slot,title]of Object.entries(slots)){
+     if(onlyName&&slot!=='paper')continue;
+     if((slot==='accent'||slot==='ink')&&!parts.some(p=>p.layers[slot==='ink'?2:1]?.length))continue;
+     const div=document.createElement('div');div.className='swatches';
+     const name=document.createElement('div');name.className='tone';name.textContent=onlyName?'Cor do nome':title;
+     const v=document.createElement('span');v.textContent=label(slot);name.append(v);div.append(name);
+     const chips=document.createElement('div');chips.className='chips';
+     for(const {cor,nome}of inventory){
+       const btn=document.createElement('button');
+       btn.type='button';btn.style.setProperty('--tint',cor);btn.title=nome;
+       btn.setAttribute('aria-label',(onlyName?'Cor do nome':title)+' · '+nome);btn.setAttribute('aria-pressed',colors[slot]===cor);
+       btn.onclick=()=>{
+         colors[slot]=cor;v.textContent=nome;
+         for(const x of chips.children)x.setAttribute('aria-pressed',x===btn);
+         if(turn)render3d();else paint();price();
+       };
+       chips.append(btn);
+     }
+     div.append(chips);box.append(div);
+   }
+   $('stock').textContent=live?'':'Cores de exemplo. Encomendas disponíveis após a confirmação do estoque.';
+ }
+ function stock(rows){
+   live=!!rows?.length;
+   if(live){
+     inventory=rows;
+     Object.keys(colors).forEach((key,i)=>{
+       if(!rows.some(o=>o.cor===colors[key]))colors[key]=rows[i%rows.length].cor;
+     });
+   }
+   if($('confirm').open)$('confirm').close();
+   palette();if(ready){paint();if(turn)render3d();price()}
+ }
+ function path(p){
+   const obj=new Path2D();
+   for(const ring of p){ring.forEach(([x,y],i)=>i?obj.lineTo(x,y):obj.moveTo(x,y));obj.closePath()}
+   return obj;
+ }
+ function paint(ctx=c,exporting=false){
+   const w=exporting?ctx.canvas.width:stage.clientWidth,h=exporting?ctx.canvas.height:stage.clientHeight;
+   const dpr=exporting?1:Math.min(2,devicePixelRatio||1);
+   if(!exporting&&(front.width!==Math.round(w*dpr)||front.height!==Math.round(h*dpr))){
+     front.width=Math.round(w*dpr);front.height=Math.round(h*dpr);
+   }
+   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+   if(!parts.length)return;
+   const box=kit.bounds(parts.flatMap(kit.plan));
+   const span=Math.max(203,2*Math.max(-box.x,box.x+box.w)+10);
+   const ratio=Math.min(w/span,h/Math.max(208,2*Math.max(-box.y,box.y+box.h)+12));
+   const s=exporting?ratio:drag?ui.s:ratio*zoom;
+   if(!exporting)Object.assign(ui,{x:w/2,y:h/2,s});
+   if(exporting){ctx.fillStyle='#f6e8c9';ctx.fillRect(0,0,w,h)}
+   ctx.translate(w/2,h/2);ctx.scale(s,s);
+   const slab=(poly,col,depth,shade)=>{
+     ctx.save();
+     const f=s*dpr;
+     ctx.shadowColor='rgba(50,22,7,.28)';ctx.shadowBlur=f*shade;ctx.shadowOffsetY=f*(depth+shade*.54);
+     ctx.shadowOffsetX=f*depth*.55;ctx.fillStyle=col;ctx.fill(poly,'evenodd');
+     ctx.shadowColor='transparent';
+     ctx.save();ctx.translate(depth*.37,depth);
+     ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.fillStyle='rgba(25,12,19,.26)';ctx.fill(poly,'evenodd');ctx.restore();
+     ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.lineWidth=.2;ctx.strokeStyle='#ffffff55';ctx.stroke(poly);ctx.restore();
+   };
+   for(const p of parts){
+     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
+     const isBase=p.id==='base';
+     slab(p.path,isBase?colors.letter:colors.paper,isBase?3.2:1.4,isBase?4:1.4);
+     if(p.layers[1]){
+       slab(path(p.layers[1]),colors.accent,.24,.25);
+       slab(path(p.layers[2]),colors.ink,.29,.24);
+     }
+     if(!exporting&&drag?.id===p.id){
+       ctx.lineWidth=.9;ctx.strokeStyle='#009a8b';ctx.setLineDash([3,2]);ctx.stroke(p.path);
+     }
+     ctx.restore();
+   }
+ }
+ function clear3d(){
+   if(!three)return;
+   for(const m of three.meshes){three.scene.remove(m);m.material.forEach(b=>b.dispose())}
+   three.meshes=[];
+ }
+ function render3d(){
+   const box=$('orbit'),w=box.clientWidth,h=box.clientHeight;
+   if(!w||!h)return;
+   if(!three){
+     const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+     renderer.setPixelRatio(Math.min(devicePixelRatio,2));box.append(renderer.domElement);
+     const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,2000);
+     const lamp=new T.DirectionalLight(0xfff8f1,2.1);lamp.position.set(-150,240,310);
+     scene.add(new T.AmbientLight(0xffffff,1.62),lamp);
+     camera.position.set(118,48,365);
+     const controls=new T.OrbitControls(camera,renderer.domElement);
+     controls.enablePan=false;controls.enableZoom=false;
+     controls.addEventListener('change',()=>renderer.render(scene,camera));
+     three={camera,controls,renderer,scene,meshes:[]};
+   }
+   clear3d();
+   const {camera,renderer,scene,controls,meshes}=three;
+   const factor=Math.min(w/232,h/230)*zoom*180/height;
+   Object.assign(camera,{left:-w/2/factor,right:w/2/factor,top:h/2/factor,bottom:-h/2/factor});
+   camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+   for(const m of built){
+     const mat=m.level.map(k=>new T.MeshStandardMaterial({color:colors[k],roughness:.73,flatShading:true}));
+     const mesh=new T.Mesh(m.geo,mat);mesh.position.set(m.x,m.y,m.z);mesh.rotation.z=m.angle;
+     scene.add(mesh);meshes.push(mesh);
+   }
+   controls.update();renderer.render(scene,camera);
+ }
+ function view(flag){
+   turn=flag;
+   $('turn').setAttribute('aria-pressed',turn);
+   $('turn').querySelector('span').textContent=turn?'Editar':'Girar';
+   $('guide').textContent=turn?'Arraste para girar o letreiro':onlyName?'Use Girar para ver o nome de lado':'Arraste os detalhes para mudar de lugar';
+   $('orbit').hidden=!turn;front.hidden=turn;
+   if(turn){try{render3d()}catch(e){view(false);alertUser('A rotação 3D está indisponível neste aparelho.');console.warn(e)}}
+   else paint();
+ }
+ function zoomBy(factor){
+   zoom=clamp(zoom*factor,.6,2.6);
+   if(turn)render3d();else paint();
+ }
+ $('turn').onclick=()=>view(!turn);
+ $('center').onclick=()=>{zoom=1;if(turn)three.controls.reset();zoomBy(1)};
+ $('plus').onclick=()=>zoomBy(1.14);$('less').onclick=()=>zoomBy(1/1.14);
+ stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;e.preventDefault();zoomBy(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-100,100)*.00115))},{passive:false});
+ new ResizeObserver(()=>{if(ready){paint();if(turn)render3d()}}).observe(stage);
+ function page(id){
+   for(const b of all('[data-page]')){
+     const active=b.dataset.page===id;
+     b.setAttribute('aria-pressed',active);$(b.dataset.page).hidden=!active;
+   }
+   document.querySelector('.scroll').scrollTop=0;
+   if(id==='place'&&turn)view(false);
+ }
+ all('[data-page],[data-go]').forEach(b=>b.onclick=()=>page(b.dataset.go||b.dataset.page));
+ function toggleNav(flag){$('nollieNav').classList.toggle('open',flag);$('menu').setAttribute('aria-expanded',flag)}
+ $('menu').onclick=()=>toggleNav($('menu').getAttribute('aria-expanded')!=='true');
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleNav(false)});
+ document.querySelector('main').addEventListener('pointerdown',()=>toggleNav(false));
+ function release(){
+   clear3d();built.forEach(p=>p.geo.dispose());built=[];valid=false;
+ }
+ function finish(){
+   clearTimeout(timer);busy=false;release();
+   try{
+     const message=dataError(read())||(!parts.length?'Revise os dados.':kit.validate(parts,height));
+     alertUser(message);
+     if(!message){built=kit.manufacture(parts,height);valid=true}
+   }catch(e){console.error(e);alertUser(e.message?.startsWith('Ajuste a posição')?e.message:'Não foi possível formar a peça. Reorganize os detalhes ou altere o tamanho.')}
+   if(!valid&&turn)view(false);
+   if(turn)render3d();price();
+ }
+ function invalidate(){
+   clearTimeout(timer);valid=false;busy=true;enable();
+   if($('confirm').open)$('confirm').close();
+ }
+ function reposition(){paint();invalidate();timer=setTimeout(finish,160)}
+ function refresh(force=false){
+   if(!ready)return;
+   invalidate();
+   const value=read(),error=dataError(value);
+   if(error){parts=[];$('nameFit').textContent='';paint();finish();return}
+   try{
+     const changed=force||!dirty||parts[0]?.letter!==value.base||byId('name')?.lines.join(' ')!==value.name;
+     parts=kit.make(value,changed?{}:settings());
+     parts[0].letter=value.base;
+     if(changed||!kit.fits(parts,height)){kit.arrange(parts);dirty=false}
+     const lines=byId('name').lines;
+     $('nameFit').textContent=lines.length===1?'O nome se ajusta ao espaço disponível.':'Nome distribuído em '+lines.length+' linhas.';
+     if(!byId(selected))selected='name';
+     $('piece').replaceChildren(...parts.slice(1).map(p=>new Option(kit.titles[p.id],p.id)));
+     syncRanges();palette();paint();finish();
+   }catch(e){console.error(e);release();parts=[];view(false);busy=false;alertUser('Confira os dados e tente um nome mais curto.');price()}
+ }
+ function regenerate(e){
+   if(!ready)return;
+   invalidate();if(turn)view(false);timer=setTimeout(()=>refresh(e.target.id==='feet'||fields.includes(e.target.id)&&!!byId(e.target.id)!==!!e.target.value),210);
+ }
+ for(const id of ['baby','letter','feet',...fields])$(id).addEventListener('input',regenerate);
+ const init='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(ch=>new Option(ch,ch));
+ $('letter').append(new Option('Auto',''),...init);
+ $('empty').onclick=()=>{for(const id of fields)$(id).value='';refresh(true)};
+ function showArt(message,error=false){
+   $('upload').querySelector('span').textContent=art?'Trocar imagem':'Enfeite com minha imagem';
+   $('removeArt').hidden=!art;
+   $('artStatus').textContent=message;
+   $('artStatus').classList.toggle('error',error);
+ }
+ function clearArt(){
+   uploadId++;art=null;reading=false;$('image').value='';showArt(artHint);
+ }
+ $('removeArt').onclick=()=>{clearArt();refresh(true)};
+ $('upload').onclick=()=>$('image').click();
+ $('image').onchange=async()=>{
+   const file=$('image').files[0];if(!file)return;
+   const id=++uploadId;
+   $('image').value='';reading=true;enable();showArt('Preparando o desenho…');
+   let bitmap;
+   try{
+     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Escolha um PNG, JPG ou WebP de até 15 MB.');
+     bitmap=await createImageBitmap(file);
+     if(id!==uploadId)return;
+     art=kit.artwork(bitmap);
+     selected='art';view(false);
+     showArt((art.cut?'Contorno recortado. ':'Fundo mantido. ')+(art.layers[2].length?'Desenho em dois tons. ':'Desenho em uma cor. ')+'Ajuste em Posição.');
+     refresh(true);
+   }catch(e){
+     const hint=/^(Use |Escolha |O traço)/.test(e.message)?e.message:'Não consegui recortar a imagem. Use um desenho com contorno bem definido.';
+     if(id===uploadId)showArt(hint+(art?' O enfeite anterior foi mantido.':''),true);
+   }finally{
+     bitmap?.close();if(id===uploadId){reading=false;enable()}
+   }
+ };
+ $('restart').onclick=()=>{
+   if(!window.confirm('Voltar ao exemplo da Elisa e descartar suas alterações?'))return;
+   for(const el of all('#birth input,#qty')){el.value=el.defaultValue;el.checked=el.defaultChecked}
+   $('letter').value='';height=180;font='Pacifico';basefont='Slab';zoom=1;clearArt();onlyName=false;
+   for(const [key,hex]of Object.entries(defaults))if(inventory.some(v=>v.cor===hex))colors[key]=hex;
+   switches();view(false);page('birth');refresh(true);
+ };
+ function switches(){
+   document.body.classList.toggle('onlyName',onlyName);
+   document.querySelector('#size h2').textContent=onlyName?'Maior lado do nome':'Tamanho da inicial';
+   document.querySelector('#design [data-go=size]').hidden=!onlyName;
+   all('[data-model]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.model==='name')===onlyName));
+   all('[data-height]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.height===height));
+   all('[data-font]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.font===font));
+   all('[data-basefont]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.basefont===basefont));
+ }
+ switches();
+ all('[data-model]').forEach(b=>b.onclick=()=>{
+   onlyName=b.dataset.model==='name';zoom=1;switches();view(false);refresh(true);
+ });
+ all('[data-height]').forEach(b=>b.onclick=()=>{height=+b.dataset.height;switches();refresh()});
+ all('[data-font]').forEach(b=>b.onclick=()=>{font=b.dataset.font;switches();refresh(true)});
+ all('[data-basefont]').forEach(b=>b.onclick=()=>{basefont=b.dataset.basefont;switches();refresh(true)});
+ $('qty').oninput=price;
+ const ranges=[['x','Horizontal',-95,95,1,'mm'],['y','Vertical',-95,95,1,'mm'],['angle','Rotação',-180,180,1,'°'],['size','Tamanho',75,130,1,'%']];
+ function syncRanges(){
+   const p=byId(selected);if(!p)return;
+   $('piece').value=selected;
+   $('adj-size').max=Math.min(p.id==='art'?170:130,Math.floor(kit.limit*18000/height/Math.max(p.dims.w,p.dims.h)));
+   for(const [key,,,,,unit]of ranges){
+     const val=Math.round(p[key]*(key==='size'?100:1));
+     $('adj-'+key).value=val;
+     $('val-'+key).textContent=(unit==='mm'?num(val*height/180)+' ':val)+unit;
+   }
+ }
+ for(const [key,title,min,max,step]of ranges){
+   const labelNode=document.createElement('label');
+   labelNode.innerHTML='<span class="rangeTitle">'+title+'<output id="val-'+key+'"></output></span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" id="adj-'+key+'">';
+   $('sliders').append(labelNode);
+   $('adj-'+key).oninput=e=>{
+     const p=byId(selected);if(!p)return;
+     p[key]=+e.target.value/(key==='size'?100:1);dirty=true;syncRanges();reposition();
+   };
+ }
+ $('piece').onchange=()=>{selected=$('piece').value;syncRanges()};
+ $('auto').onclick=()=>{zoom=1;refresh(true)};
+ function point(e){
+   const box=front.getBoundingClientRect();
+   return [(e.clientX-box.left-ui.x)/ui.s,(e.clientY-box.top-ui.y)/ui.s];
+ }
+ function pick(e){
+   const [x,y]=point(e);
+   c.save();c.resetTransform();
+   const found=parts.slice(1).reverse().find(p=>{
+     const a=-p.angle*rad,dx=(x-p.x)/p.size,dy=(y-p.y)/p.size;
+     return c.isPointInPath(p.path,dx*Math.cos(a)-dy*Math.sin(a),dy*Math.cos(a)+dx*Math.sin(a),'evenodd');
+   });
+   c.restore();return found;
+ }
+ front.onpointerdown=e=>{
+   if(busy||drag||!parts.length||e.button!==0)return;
+   const p=pick(e);if(!p)return;
+   const [x,y]=point(e);
+   drag={id:p.id,p,pointer:e.pointerId,x:p.x-x,y:p.y-y};
+   front.setPointerCapture(e.pointerId);selected=p.id;syncRanges();paint();
+ };
+ front.onpointermove=e=>{
+   if(!drag){front.style.cursor=pick(e)?'grab':'default';return}
+   if(drag.pointer!==e.pointerId)return;
+   const [x,y]=point(e);
+   drag.p.x=clamp(x+drag.x,-95,95);drag.p.y=clamp(y+drag.y,-95,95);
+   dirty=true;invalidate();syncRanges();paint();
+ };
+ front.onlostpointercapture=e=>{
+   if(!drag||e.pointerId!==drag.pointer)return;
+   drag=null;paint();finish();
+ };
+ function description(){
+   const v=read();
+   if(onlyName)return ['Letreiro só com o nome · '+v.name,'Fonte '+styles[font]+' · '+byId('name').lines.join(' / '),'Cor '+label('paper'),'Medida total aproximada '+quote.size].join('\n');
+   return ['Letreiro de nascimento · '+v.name,'Inicial '+v.base+' · '+num(height/10)+' cm · '+styles[basefont],
+     'Nome · '+styles[font]+' · '+byId('name').lines.join(' / '),art?'Enfeite com imagem personalizada':'',
+     v.date?'Data '+v.date.split('-').reverse().join('/'):'',v.time?'Horário '+v.time:'',
+     v.weight?'Peso '+v.weight+' g':'',v.length?'Comprimento '+num(+v.length)+' cm':'',v.feet?'Pezinhos com coração':'',
+     ...Object.keys(slots).filter(k=>built.some(p=>p.level.includes(k))).map(k=>slots[k]+' · '+label(k)),
+     'Medida total aproximada '+quote.size].filter(Boolean).join('\n');
+ }
+ function save(){
+   if(!valid||busy||!built.length)return false;
+   try{
+     const exporter=new T.STLExporter(),files=[];
+     for(const p of built){
+       const mesh=new T.Mesh(p.geo);
+       const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();
+       files.push({name:({base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho'})[p.id]+'.stl',data:new Uint8Array(bytes.buffer)});
+     }
+     const img=document.createElement('canvas');img.width=img.height=1400;paint(img.getContext('2d'),true);
+     const png=Uint8Array.from(atob(img.toDataURL('image/png').split(',')[1]),s=>s.charCodeAt(0));
+     files.push({name:'montagem.png',data:png});
+     files.push({name:'leia-me.txt',data:[description(),'','Imprima cada arquivo com o verso na mesa, em mm, sem redimensionar.',
+       onlyName?'Nome de 4 mm.':'A inicial de 10 mm já inclui os rebaixos. Use a imagem para orientar a montagem e cole o nome de 4 mm e os detalhes. Faça um teste de encaixe antes de colar.',
+       'Referência para o nome e a inicial com bico de 0,4 mm, camadas de 0,2 mm, 15% no miolo, 3 paredes e 3 camadas de topo e fundo.',
+       parts.length>2?'Para os enfeites, use bico de 0,2 mm e camadas de 0,12 mm, inclusive a primeira. Comece com '+label('paper')+', mude após 2,40 mm para '+label('accent')+' e após 3,00 mm para '+label('ink')+'. Termine em 3,60 mm. Pule trocas de cores iguais.':'',
+       !onlyName&&art&&!art.layers[2].length?'O enfeite 08 termina em 3,00 mm. Use somente as duas primeiras cores.':'',
+       'Os STLs não incluem pausas programadas. Peça decorativa com partes pequenas.'].join('\r\n')});
+     const link=document.createElement('a');
+     link.href=URL.createObjectURL(new Blob([zipStoredFiles(files)],{type:'application/zip'}));
+     link.download='Nollie-Letreiro-'+read().base+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+     return true;
+   }catch(e){console.error(e);$('confirm').close();alertUser('Falha no download. Tente novamente.');return false}
+ }
+ $('download').onclick=save;
+ $('order').onclick=()=>{
+   if($('order').disabled)return;
+   $('summary').textContent=description();
+   $('total').textContent=quote.qty+' un. · '+fmt(quote.total)+' + frete';
+   $('whatsapp').hidden=true;$('whatsapp').removeAttribute('href');
+   $('confirm').showModal();
+ };
+ $('orderDownload').onclick=()=>{
+   if($('order').disabled||!save())return;
+   const msg=['Oi, Nollie! Quero encomendar este letreiro.',description(),$('total').textContent,'Vou anexar o ZIP do letreiro. Podem confirmar prazo e frete?'].join('\n');
+   $('whatsapp').href='https://api.whatsapp.com/send?phone=5513997372464&text='+encodeURIComponent(msg);
+   $('whatsapp').hidden=false;
+ };
+ (async()=>{
+   try{
+     const stockLocal=fetch('filamentos.json').then(r=>r.json()).catch(()=>[]);
+     window.observarCoresNollie(stock);
+     const [kernel,rows]=await Promise.all([window.NollieSolid.default(),stockLocal,...Object.keys(styles).map(f=>document.fonts.load((f==='Nunito'?'800 ':'')+'160px '+f))]);
+     kernel.setup();kit=window.LetreiroModelo(kernel,T);
+     if(!live)inventory=rows;
+     ready=true;$('upload').disabled=false;$('loading').hidden=true;refresh(true);
+   }catch(e){
+     console.error(e);$('loading').textContent='Não foi possível abrir a prévia. Recarregue a página.';$('price').textContent='Indisponível';
+   }
+ })();
+})();

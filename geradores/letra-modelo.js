@@ -1,0 +1,441 @@
+// Geometria do letreiro. A planta usa milímetros com altura de referência de 180 mm.
+// Os mesmos contornos alimentam o posicionamento, a prévia, o orçamento e os STLs.
+window.LetreiroModelo = (K,T) => {
+ 'use strict';
+ const cache=new Map(), {CrossSection:CS}=K, rad=Math.PI/180;
+ const titles={base:'Inicial',name:'Nome',date:'Data',time:'Horário',length:'Régua',weight:'Peso',feet:'Pezinhos',art:'Meu desenho'};
+ const limit=210; // Mesa de 220 mm, com 5 mm de margem de cada lado.
+ const typeface=font=>(font==='Nunito'?'800 ':'')+'160px '+font;
+ const canv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+ const measure=canv(2,2).getContext('2d');
+ const bounds=loops=>{
+   let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity;
+   for(const path of loops)for(const [u,v]of path){x=Math.min(x,u);r=Math.max(r,u);y=Math.min(y,v);b=Math.max(b,v)}
+   return {x,y,w:r-x,h:b-y};
+ };
+ function trace(w,h,draw,quality=9){
+   const W=Math.ceil(w*quality),H=Math.ceil(h*quality),c=canv(W,H).getContext('2d',{willReadFrequently:true});
+   c.setTransform(quality,0,0,quality,W/2,H/2);
+   c.lineJoin=c.lineCap='round';
+   draw(c);
+   const raw=c.getImageData(0,0,W,H).data,a=new Uint8Array(W*H);
+   for(let i=0;i<a.length;i++)a[i]=raw[i*4+3];
+   const paths=T.contours().size([W,H]).thresholds([127.5])(a)[0].coordinates.flat();
+   return paths.map(p=>p.slice(0,-1).map(([x,y])=>[(x-W/2)/quality,(y-H/2)/quality]));
+ }
+ function fitted(c,str,font,x,y,w,h,stroke=0,uniform=false){
+   if(!str)return;
+   c.save();c.font=typeface(font);c.textAlign='left';c.textBaseline='alphabetic';
+   const m=c.measureText(str),u=m.actualBoundingBoxLeft+m.actualBoundingBoxRight,v=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+   let sx=w/u,sy=h/v;
+   if(uniform)sx=sy=Math.min(sx,sy);
+   c.translate(x,y);c.scale(sx,sy);
+   const left=m.actualBoundingBoxLeft-u/2,top=m.actualBoundingBoxAscent-v/2;
+   if(stroke){c.lineWidth=stroke/Math.min(sx,sy);c.strokeText(str,left,top)}
+   c.fillText(str,left,top);c.restore();
+ }
+ function rect(c,x,y,w,h,r=1,stroke=0){
+   c.beginPath();c.roundRect(x-w/2,y-h/2,w,h,r);
+   if(stroke){c.lineWidth=stroke;c.stroke()}else c.fill();
+ }
+ function circle(c,x,y,r,s=0){
+   c.beginPath();c.arc(x,y,r,0,2*Math.PI);
+   if(s){c.lineWidth=s;c.stroke()}else c.fill();
+ }
+ function line(c,x,y,u,v,w=1.1){c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+ function foot(c,side,part){
+   c.save();c.translate(side*8,0);c.rotate(.23*side);c.scale(side,1);
+   if(part===0){
+     c.fill(new Path2D('M-6 -12 Q-1 -19 6 -12 Q11 -8 6 2 L4 10 Q-1 17 -6 9 Q-9 3 -6 -12Z'));
+   }else if(part===1){
+     c.fill(new Path2D('M-4 -6 Q1 -10 5 -5 Q7 -2 3 3 L3 7 Q3 12 -1 11 Q-6 11 -4 5 Q-3 3 -5 0 Q-7 -4 -4 -6'));
+     for(const [x,y,r]of[[-4,-10,2.25],[.25,-10.8,1.52],[3.35,-9.5,1.33],[5.45,-7.3,1.08]])circle(c,x,y,r);
+   }else c.fill(new Path2D('M0 1.4 Q-4.8 -1.5 -2.7 -3.3 Q-1.5 -4.2 0 -2.6 Q1.8 -4.4 3 -3 Q4.6 -1.6 0 1.4'));
+   c.restore();
+ }
+ function icon(id,value,level,c){
+   const type=(str,x,y,w,h)=>fitted(c,str,'Fredoka',x,y,w,h,.09);
+   if(id==='date'){
+     const [year,month,day]=value.split('-'),m='jan fev mar abr mai jun jul ago set out nov dez'.split(' ')[+month-1];
+     if(!level){rect(c,0,1,31,24,4);for(let i of [-8,0,8])rect(c,i,-10,5.8,7,2.5)}
+     if(level===1){rect(c,0,1.1,26.5,19.6,2,1.2);rect(c,0,-6.8,26,3,1);for(let i of [-8,0,8])rect(c,i,-9,2.3,5.5,1)}
+     if(level===2){type(day+' '+m,0,-1,20,5.8);type(year,0,6,15,4.5)}
+   }
+   if(id==='time'){
+     if(!level){circle(c,0,-4,11.8);rect(c,0,9,25,10,3)}
+     if(level===1)circle(c,0,-4,9.1,1.6);
+     if(level===2){
+       type(value,0,8.7,20,5.2);
+       const [hh,mm]=value.split(':').map(Number);
+       circle(c,0,-4,1.25);
+       for(let [a,l]of [[hh*30+mm/2,4.7],[mm*6,6.6]])line(c,0,-4,Math.sin(a*rad)*l,-4-Math.cos(a*rad)*l,1.45);
+     }
+   }
+   if(id==='weight'){
+     if(!level){rect(c,0,-9,28,10,3);rect(c,0,5,23,20,4)}
+     if(level===1){rect(c,0,5,18.4,14.8,2.5);rect(c,0,-2,21,2.4,1)}
+     if(level===2){
+       type((+value/1000).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg',0,-8.9,23,5.5);
+       circle(c,0,5.2,5,1.35);line(c,0,5.2,2.1,2.7,1.45);circle(c,0,5.2,1.3);
+     }
+   }
+   if(id==='length'){
+     if(!level)rect(c,0,0,43,15,1.6);
+     if(level===1)for(let i=-6;i<=6;i++)line(c,i*3,-6,i*3,i%3?-4.6:-2.9,1.1);
+     if(level===2)type((+value).toLocaleString('pt-BR')+' cm',0,2.3,29,5.5);
+   }
+   if(id==='feet'){
+     if(!level)rect(c,0,-4,9,12,3);
+     foot(c,1,level);foot(c,-1,level);
+   }
+ }
+ function scoped(fn){
+   const allocated=[],hold=x=>{allocated.push(x);return x};
+   const cs=loops=>hold(new CS(loops,'EvenOdd'));
+   try{return fn(hold,cs)}finally{for(const obj of allocated.reverse())obj.delete()}
+ }
+ // Uma só peça para colar, mesmo quando há pontos, acentos ou espaços no nome.
+ function join(shape,hold,cs){
+   const parts=shape.decompose().map(hold).sort((a,b)=>b.area()-a.area());
+   if(!parts.length)throw Error('O texto ficou vazio.');
+   // Árvore de distância mínima. Calcular cada par uma vez, mesmo em nomes longos.
+   const nodes=parts.map(part=>({part,points:part.toPolygons().flat(),dist:Infinity}));
+   let node=nodes.shift(),anchor=node.part;
+   while(nodes.length){
+     let ix=0;
+     nodes.forEach((p,i)=>{
+       for(const v of p.points)for(const u of node.points){
+         const d=(v[0]-u[0])**2+(v[1]-u[1])**2;
+         if(d<p.dist){p.dist=d;p.first=u;p.last=v}
+       }
+       if(p.dist<nodes[ix].dist)ix=i;
+     });
+     node=nodes.splice(ix,1)[0];
+     const [x,y]=node.first,[u,v]=node.last,dist=Math.sqrt(node.dist)||1;
+     const dx=(u-x)/dist*1.1,dy=(v-y)/dist*1.1;
+     const bar=cs([[[x-dx-dy,y-dy+dx],[x-dx+dy,y-dy-dx],[u+dx+dy,v+dy-dx],[u+dx-dy,v+dy+dx]]]);
+     anchor=hold(hold(anchor.add(bar)).add(node.part));
+   }
+   return anchor;
+ }
+ // Equilibra a largura entre palavras inteiras e usa o mesmo corpo em todas as linhas.
+ function lettering(value,font){
+   measure.font=typeface(font);
+   const words=value.split(' '),space=measure.measureText(' ').width;
+   const prefix=[0];
+   for(const word of words)prefix.push(prefix.at(-1)+measure.measureText(word).width+space);
+   const width=(a,b)=>prefix[b]-prefix[a]-space;
+   let best;
+   for(let n=1;n<=Math.min(4,words.length);n++){
+     const target=width(0,words.length)/n;
+     let prev=[{loss:0,lines:[]}];
+     for(let i=0;i<n;i++){
+       const next=[];
+       for(let b=i+1;b<=words.length;b++)for(let a=i;a<b;a++){
+         if(!prev[a])continue;
+         const loss=prev[a].loss+(width(a,b)-target)**2;
+         if(!next[b]||loss<next[b].loss)next[b]={loss,lines:[...prev[a].lines,words.slice(a,b).join(' ')]};
+       }
+       prev=next;
+     }
+     const lines=prev[words.length].lines;
+     const metrics=lines.map(s=>measure.measureText(s));
+     const widths=metrics.map(m=>m.actualBoundingBoxLeft+m.actualBoundingBoxRight);
+     const heights=metrics.map(m=>m.actualBoundingBoxAscent+m.actualBoundingBoxDescent);
+     const sum=heights.reduce((x,y)=>x+y,0);
+     const scale=Math.min(172/Math.max(...widths),(n===1?57:67-(n-1)*3.4)/sum);
+     const score=scale/(1+.13*(n-1));
+     if(!best||score>best.score)best={score,lines,widths,heights,scale,sum};
+   }
+   const {lines,widths,heights,scale,sum}=best;
+   const xheight=scale*measure.measureText('a').actualBoundingBoxAscent;
+   const rings=trace(198,80,c=>{
+     let y=-(sum*scale+(lines.length-1)*3.4)/2;
+     lines.forEach((line,i)=>{
+       const h=heights[i]*scale;
+       fitted(c,line,font,0,y+h/2,widths[i]*scale,h,.30,true);
+       y+=h+3.4;
+     });
+   },9);
+   return {rings,lines,xheight};
+ }
+ function piece(id,layers,meta={}){
+   const dims=bounds(layers[0]),path=new Path2D();
+   for(const ring of layers[0]){ring.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath()}
+   return {id,layers,dims,path,...meta};
+ }
+ function shape(id,value,font){
+   const key=JSON.stringify([id,value,font]);
+   if(cache.has(key))return cache.get(key);
+   const meta={};
+   const layers=scoped((hold,cs)=>{
+     const smooth=lines=>hold(cs(lines).simplify(.048));
+     if(id==='base'){
+       let letter=smooth(trace(215,192,c=>fitted(c,value,font,0,0,165,180),6));
+       // Recortar os extremos arredondados garante um apoio reto em O, S e U.
+       const box=bounds(letter.toPolygons()),trim=box.y+box.h;
+       const floor=cs([[[-100,trim-2],[100,trim-2],[100,trim+6],[-100,trim+6]]]);
+       const clipped=hold(letter.subtract(floor));
+       const resized=hold(hold(clipped.scale([1,180/(box.h-2)])).translate([0,1]));
+       return [resized.toPolygons()];
+     }
+     if(id==='name'){
+       const {rings,lines,xheight}=lettering(value,font);
+       Object.assign(meta,{lines,xheight});
+       let label=smooth(rings);
+       label=hold(label.offset(Math.min(.46,xheight*.034),'Round',2,20));
+       const united=join(label,hold,cs);
+       return [hold(united.simplify(.04)).toPolygons()];
+     }
+     const levels=[0,1,2].map(i=>smooth(trace(54,41,c=>icon(id,value,i,c),13)));
+     const base=join(levels[0],hold,cs);
+     return [base,hold(levels[1].intersect(base)),hold(levels[2].intersect(base))].map(p=>p.toPolygons());
+   });
+   const result=piece(id,layers,meta);
+   if(cache.size>=36)cache.delete(cache.keys().next().value);
+   cache.set(key,result);return result;
+ }
+ // Remove apenas a cor uniforme que alcança as bordas. Preserva as áreas
+ // internas da mesma cor, como os olhos brancos de um desenho.
+ function artwork(img){
+   const scale=384/Math.max(img.width,img.height);
+   const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale));
+   const W=w+4,H=h+4,n=W*H;
+   const ctx=canv(W,H).getContext('2d',{willReadFrequently:true});
+   ctx.imageSmoothingQuality='high';ctx.drawImage(img,2,2,w,h);
+   const raw=ctx.getImageData(0,0,W,H).data,edges=[];
+   for(let x=2;x<w+2;x++)edges.push(2*W+x,(h+1)*W+x);
+   for(let y=3;y<h+1;y++)edges.push(y*W+2,y*W+w+1);
+   const opaque=edges.filter(i=>raw[i*4+3]>125);
+   const bg=[0,1,2].map(d=>opaque.map(i=>raw[i*4+d]).sort((a,b)=>a-b)[opaque.length>>1]);
+   const matches=i=>Math.max(Math.abs(raw[4*i]-bg[0]),Math.abs(raw[4*i+1]-bg[1]),Math.abs(raw[4*i+2]-bg[2]))<=32;
+   const cut=opaque.filter(matches).length>edges.length*.63;
+   const mask=new Uint8Array(n),light=new Uint8Array(n),hist=new Uint32Array(256);
+   for(let i=0;i<n;i++)if(raw[i*4+3]>125)mask[i]=255;
+   function outside(allowed){
+     const seen=new Uint8Array(n),queue=new Int32Array(n);
+     let start=0,end=0;
+     function visit(i){
+       if(seen[i]||!allowed(i))return;
+       seen[i]=1;queue[end++]=i;
+     }
+     visit(0);
+     while(start<end){
+       const i=queue[start++];
+       if(i%W)visit(i-1);if(i%W<W-1)visit(i+1);
+       if(i>=W)visit(i-W);if(i<n-W)visit(i+W);
+     }
+     return seen;
+   }
+   if(cut){
+     const bgArea=outside(i=>!mask[i]||matches(i));
+     for(let i=0;i<n;i++)if(bgArea[i])mask[i]=0;
+   }
+   let left=W,right=0,up=H,down=0,total=0;
+   for(let i=0;i<n;i++)if(mask[i]){
+     const x=i%W,y=Math.floor(i/W);
+     left=Math.min(left,x);right=Math.max(right,x);up=Math.min(up,y);down=Math.max(down,y);
+     light[i]=Math.round(.299*raw[4*i]+.587*raw[4*i+1]+.114*raw[4*i+2]);
+     hist[light[i]]++;total++;
+   }
+   if(total<100||Math.min(right-left,down-up)<10)throw Error('Escolha uma imagem com o desenho bem visível.');
+   const unit=32/Math.max(right-left+1,down-up+1),cx=(left+right+1)/2,cy=(up+down+1)/2;
+   const exterior=outside(i=>!mask[i]);
+   // Limiar entre os tons claros e escuros, descartando ruído de compressão.
+   let lo=0,hi=255;
+   for(let a=0;lo<255&&(a+=hist[lo])<total*.04;lo++);
+   for(let a=0;hi>0&&(a+=hist[hi])<total*.04;hi--);
+   const dark=light.map((v,i)=>mask[i]&&hi-lo>=42&&v<(lo+hi)/2?255:0);
+   return scoped((hold,cs)=>{
+     const contour=data=>{
+       const polys=T.contours().size([W,H]).thresholds([127.5])(data)[0].coordinates.flat();
+       if(polys.length>1800)throw Error('Use um desenho com menos detalhes ou mais contraste.');
+       const paths=polys.map(p=>p.slice(0,-1).map(([x,y])=>[(x-cx)*unit,(y-cy)*unit]));
+       if(!paths.length)return null;
+       const raw=hold(cs(paths).simplify(.075));
+       const inset=hold(raw.offset(-.24,'Round',2,12));
+       const smoothed=hold(inset.offset(.24,'Round',2,12));
+       const pieces=smoothed.decompose().map(hold).filter(p=>p.area()>.23);
+       if(pieces.length>100)throw Error('Use uma ilustração mais simples, com áreas de cor bem definidas.');
+       return pieces.length?cs(pieces.flatMap(p=>p.toPolygons())):null;
+     };
+     const mid=contour(mask);
+     if(!mid||mid.area()<2)throw Error('O traço ficou muito fino. Escolha um desenho mais marcado.');
+     const shell=contour(exterior.map(v=>v?0:255));
+     const outline=hold(shell.offset(1.15,'Round',2,20));
+     const base=join(outline,hold,cs);
+     const tones=contour(dark);
+     // Separar as duas bordas evita faces coincidentes no STL de precisão simples.
+     const ink=tones?hold(hold(mid.offset(-.035,'Round',2,12)).intersect(tones)).toPolygons():[];
+     return piece('art',[base.toPolygons(),mid.toPolygons(),ink],{cut:cut||opaque.length<edges.length*.95});
+   });
+ }
+ const transform=(p,[x,y])=>{
+   let a=p.angle*rad;
+   return [p.x+p.size*(x*Math.cos(a)-y*Math.sin(a)),p.y+p.size*(x*Math.sin(a)+y*Math.cos(a))];
+ };
+ const plan=p=>p.layers[0].map(ring=>ring.map(pt=>transform(p,pt)));
+ const home={base:[0,0],name:[0,54],date:[-51,-68],length:[-4,-59,-33],feet:[52,-68,7],weight:[-49,-17],time:[30,-12],art:[0,-7]};
+ const order=['base','name','date','feet','weight','time','length'];
+ function make(values,positions={}){
+   if(values.onlyName){
+     const p=shape('name',values.name,values.font),d=p.dims;
+     const size=180/Math.max(d.w,d.h);
+     return [{...p,size,angle:0,x:-(d.x+d.w/2)*size,y:-(d.y+d.h/2)*size}];
+   }
+   const parts=order.filter(id=>values[id]).map(id=>{
+     const [x,y,angle=0]=home[id];
+     const font=id==='name'?values.font:id==='base'?values.basefont||'Slab':'';
+     return {...shape(id,values[id],font),x,y,angle,size:1,...positions[id]};
+   });
+   if(values.art)parts.push({...values.art,x:0,y:-7,angle:0,size:1,...positions.art});
+   return parts;
+ }
+ // Procura o apoio mais próximo, penalizando sobreposições e balanços.
+ function arrange(parts,compact=false){
+   if(parts[0].id==='name')return;
+   const placed=[],offset=120,grid=240,plate=canv(grid,grid).getContext('2d',{willReadFrequently:true});
+   plate.translate(offset,offset);plate.fill(parts[0].path,'evenodd');
+   const pixels=plate.getImageData(0,0,grid,grid).data;
+   const queue=parts.slice(1);
+   if(compact)queue.sort((p,q)=>['name','art','feet','date','time','weight','length'].indexOf(p.id)-['name','art','feet','date','time','weight','length'].indexOf(q.id));
+   for(const p of queue){
+     const [tx,ty,angle=0]=home[p.id];
+     p.size=1;p.angle=angle;p.x=p.y=0;
+     let best=Infinity,choice;
+     const sizes=p.id==='name'?[compact?.89:1]:compact?[.84,.75]:[1,.9,.8];
+     const angles=p.id==='length'?[angle,0,-90,90]:[angle];
+     for(const a of angles)for(const size of sizes){
+       p.size=size;p.angle=a;
+       const d=bounds(plan(p)),samples=[];
+       for(let y=p.dims.y+1;y<p.dims.y+p.dims.h;y+=2.5)for(let x=p.dims.x+1;x<p.dims.x+p.dims.w;x+=2.5)
+         if(measure.isPointInPath(p.path,x,y,'evenodd'))samples.push(transform(p,[x,y]));
+       const step=compact?2:4;
+       for(let y=-89-d.y;y+d.y+d.h<90;y+=step)for(let x=-93-d.x;x+d.x+d.w<94;x+=step){
+         const b={x:x+d.x,y:y+d.y,w:d.w,h:d.h};
+         const penalty=(x-tx)**2+(y-ty)**2+(1-size)*5200+(a===angle?0:3200);
+         if(penalty>=best||placed.some(q=>b.x<q.x+q.w+2&&q.x<b.x+b.w+2&&b.y<q.y+q.h+2&&q.y<b.y+b.h+2))continue;
+         let contact=0;
+         for(const [u,v]of samples)if(pixels[4*(Math.floor(x+u+offset)+grid*Math.floor(y+v+offset))+3]>127)contact++;
+         const ratio=contact/samples.length;
+         if(ratio<(p.id==='name'?.15:compact?.31:.37))continue;
+         let score=penalty+Math.max(0,.8-ratio)**2*4100;
+         if(score<best){best=score;choice={x,y,size,b,rotation:a}}
+       }
+     }
+     if(!choice&&!compact)return arrange(parts,true);
+     const {x,y,size,b,rotation}=choice||{x:tx,y:ty,size:1,rotation:angle,b:bounds(plan({...p,x:tx,y:ty,size:1,angle}))};
+     Object.assign(p,{x,y,size,angle:rotation});placed.push(b);
+   }
+ }
+ function fits(parts,height){
+   const d=bounds(parts.flatMap(plan)),side=limit*180/height;
+   return Math.max(d.w,d.h)<=side&&parts.every(p=>Math.max(p.dims.w,p.dims.h)*p.size<=side);
+ }
+ function validate(parts,height){
+   if(!fits(parts,height))return 'O letreiro passou de 21 cm. Reduza o tamanho ou use Organizar automaticamente em Posição.';
+   const name=parts.find(p=>p.id==='name');
+   if(name.xheight*name.size*height/180<3.2)return 'As letras ficaram pequenas. Aumente em Medidas ou escolha outra fonte.';
+   if(parts[0].id==='name')return '';
+   return scoped((hold,cs)=>{
+     const areas=[],base=cs(parts[0].layers[0]);
+     for(const p of parts.slice(1)){
+       const s=cs(plan(p)),b=bounds(s.toPolygons());
+       if(b.y+b.h>90.05)return titles[p.id]+' abaixo da base. Mova para cima em Posição.';
+       if(hold(s.intersect(base)).area()<s.area()*(p.id==='name'?.10:.25))return titles[p.id]+' sem apoio suficiente. Mova para a letra.';
+       const margin=hold(s.offset(.6,'Round',2,16));
+       for(const [id,q]of areas)if(!hold(q.intersect(margin)).isEmpty())return titles[p.id]+' e '+titles[id]+' muito próximos. Afaste as peças.';
+       areas.push([p.id,s]);
+     }
+     return '';
+   });
+ }
+ // A conversão para o STL (float32) pode unir vértices distintos da geometria.
+ // Cada aresta precisa ter exatamente dois triângulos com sentidos opostos.
+ function closed(mesh){
+   const xyz=mesh.vertProperties,tri=mesh.triVerts;
+   const points=new Map(),ids=[],edges=new Set();
+   for(let i=0;i<xyz.length;i+=3){
+     const key=xyz[i]+','+xyz[i+1]+','+xyz[i+2];
+     if(!points.has(key))points.set(key,points.size);
+     ids.push(points.get(key));
+   }
+   for(let i=0;i<tri.length;i+=3)for(let j=0;j<3;j++){
+     const a=ids[tri[i+j]],b=ids[tri[i+(j+1)%3]];
+     const k=a*points.size+b;
+     if(a===b||edges.has(k))return false;
+     edges.add(k);
+   }
+   for(const k of edges)if(!edges.has((k%points.size)*points.size+Math.floor(k/points.size)))return false;
+   return true;
+ }
+ function manufacture(parts,height){
+   const k=height/180;
+   return scoped((hold,cs)=>{
+     const section=(loops,f)=>cs(loops.map(path=>path.map(([x,y])=>[x*f,-y*f])));
+     const block=(s,h,z=0)=>{const m=hold(s.extrude(h));return z?hold(m.translate([0,0,z])):m};
+     const merge=(a,b)=>hold(a.add(b));
+     const built=[];
+     function finish(p,solid,level){
+       let clean,mesh;
+       for(const eps of [.002,0,.009,.025]){
+         clean=eps?hold(solid.simplify(eps)):solid;
+         if(clean.status()!=='NoError'||clean.isEmpty()||clean.volume()<=0)continue;
+         const candidate=clean.getMesh();
+         if(closed(candidate)){mesh=candidate;break}
+       }
+       if(!mesh)return false;
+       const positions=mesh.vertProperties.slice(),indices=mesh.triVerts.slice();
+       let geo=new T.BufferGeometry();
+       geo.setAttribute('position',new T.BufferAttribute(positions,3));
+       geo.setIndex(new T.BufferAttribute(indices,1));
+       geo.computeBoundingBox();
+       const box=geo.boundingBox;
+       if(Math.max(box.max.x-box.min.x,box.max.y-box.min.y)>limit+.0001)throw Error('Reduza o tamanho do letreiro.');
+       // Os topos seguem a mesma sequência no arquivo de fabricação e na vista giratória.
+       const bins=level.map(()=>[]);
+       for(let i=0;i<indices.length;i+=3){
+         const z=Math.max(...[0,1,2].map(d=>positions[3*indices[i+d]+2]));
+         const j=level.length===1?0:z>3.01?2:z>2.41?1:0;
+         bins[j].push(indices[i],indices[i+1],indices[i+2]);
+       }
+       let cursor=0;geo.setIndex(bins.flat());
+       bins.forEach((a,i)=>{if(a.length)geo.addGroup(cursor,a.length,i);cursor+=a.length});
+       geo.computeVertexNormals();
+       built.push({geo,id:p.id,level,volume:clean.volume(),z:p.id==='base'?0:9.2,x:p.x*k,y:-p.y*k,angle:-p.angle*rad});
+       return true;
+     }
+     const fail=p=>{throw Error('Ajuste a posição ou o tamanho de '+titles[p.id].toLowerCase()+' e tente novamente.')};
+     if(parts[0].id==='name'){
+       const p=parts[0];
+       if(!finish(p,block(section(p.layers[0],p.size*k),4),['paper']))fail(p);
+       built[0].z=0;
+       return built;
+     }
+     const initial=block(section(parts[0].layers[0],k),10);
+     for(const p of parts.slice(1)){
+       const [bottom,mid,top]=p.layers.map(l=>l.length?section(l,p.size*k):null);
+       if(!mid){if(!finish(p,block(bottom,4),['paper']))fail(p);continue}
+       if(!p.layers[2].length){
+         if(!finish(p,merge(block(bottom,2.4),block(mid,.6,2.4)),['paper','accent']))fail(p);
+         continue;
+       }
+       const backing=p.id==='art'?mid:hold(mid.add(top));
+       const body=merge(merge(block(bottom,2.4),block(backing,.6,2.4)),block(top,.6,3));
+       if(!finish(p,body,['paper','accent','ink']))fail(p);
+     }
+     // A folga varia alguns centésimos se a borda do rebaixo tangenciar a da letra.
+     const cuts=parts.slice(1).map(p=>section(plan(p),k));
+     for(const gap of [.22,.23,.21,.24]){
+       let body=initial;
+       for(const cut of cuts){
+         const pocket=hold(cut.offset(gap,'Round',2,20));
+         body=hold(body.subtract(block(pocket,1,9.2)));
+       }
+       if(finish(parts[0],body,['letter']))return built;
+     }
+     fail(parts[0]);
+   });
+ }
+ return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork};
+};

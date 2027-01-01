@@ -523,7 +523,7 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 #ui-container #keychainSizeGroup .mini-guide{display:none}
 #ui-container #coinComparisonGroup{padding-block:6px}
 #ui-container #coinComparisonGroup .toggle-hint{margin-top:1px}
-@media(min-width:1261px) and (max-width:1449px){.top-nav.nollie-header{padding:0 22px}#nollieNav{gap:2px}#nollieNav a{padding-inline:8px}}
+@media(min-width:1261px) and (max-width:1700px){.top-nav.nollie-header{padding:0 18px}#nollieNav{gap:2px}#nollieNav a{padding-inline:clamp(5px,calc(2vw - 21px),10px);font-size:clamp(12px,.92vw,15px)}}
 @media(max-height:550px) and (min-width:801px){.viewTools{left:auto;right:10px;top:8px;bottom:auto;transform:none}}
 @media(max-width:800px){#bolinha #orderBar .order-label{white-space:normal}#bolinha #orderBar .order-price{font-size:18px}}
 @media(max-width:355px){#bolinha #orderQtyLabel{display:none}}
@@ -536,10 +536,10 @@ body:has(#coinToggle:checked) .quickCoin{border:0;border-radius:22px}
 @media(min-width:801px) and (max-width:1260px){
  .top-nav.nollie-header{padding-inline:12px}
  #nollieNav{gap:1px}
- #nollieNav a{font-size:clamp(10px,1.08vw,13px);padding:8px 5px}
+ #nollieNav a{font-size:clamp(10px,1.02vw,12px);padding:8px 4px}
  .nollie-header .logo-text small{display:none}
 }
-@media(min-width:801px) and (max-width:1080px){.nollie-header .logo-text,#nollieNav .nav-divider{display:none}}
+@media(min-width:801px) and (max-width:1140px){.nollie-header .logo-text,#nollieNav .nav-divider{display:none}}
 @media(min-width:801px) and (max-width:935px){#nollieNav a svg{display:none}#nollieNav a{padding-inline:4px}}
 @media(max-width:800px){
  .top-nav.nollie-header{padding:0 14px;gap:4px}

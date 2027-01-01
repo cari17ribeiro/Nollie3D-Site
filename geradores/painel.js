@@ -96,12 +96,13 @@ const symbols=[
  '<path fill-rule="evenodd" d="m12 1 10 4v14l-10 4-10-4V5zm0 2L5 6l7 3 7-3zm1 8v9l7-3V8z"/>',
  '<path d="M2 6h6a3 3 0 1 1 5 0h5v5a3 3 0 1 1 0 5v5h-6a3 3 0 1 0-5 0H2v-5a3 3 0 1 0 0-5z"/>',
  '<path d="M12 1 5 9h3l-5 6h3l-4 5h8v3h4v-3h8l-4-5h3l-5-6h3z"/>',
+ '<path fill-rule="evenodd" d="M12 1c2.4 0 4 1.5 4 3.6a9 9 0 0 1 5 6 3 3 0 0 1 0 5.6A9.6 9.6 0 0 1 3 16.2a3 3 0 0 1 0-5.6A9.3 9.3 0 0 1 10 4.1 2 2 0 0 1 12 1Zm-5 11a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Zm-6 3a4 4 0 0 0 8 0Z"/>',
  '<path d="M2 17h3v5H2zm5-4h3v9H7zm5-4h3v13h-3zm5-4h3v17h-3z"/>'
 ]
 document.querySelectorAll('#nollieNav .generator-tab,#nollieNav .nfc-tab-link').forEach((a,i)=>{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
- svg.innerHTML=symbols[i];a.prepend(svg)
+ svg.innerHTML=a.classList.contains('nfc-tab-link')?symbols.at(-1):symbols[i];a.prepend(svg)
 })
 function decorate(label,type,title){
  if(!label)return
