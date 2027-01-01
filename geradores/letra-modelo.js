@@ -1,5 +1,5 @@
 // Geometria do letreiro. A planta usa milímetros com altura de referência de 180 mm.
-// Os mesmos contornos alimentam o posicionamento, a prévia, o orçamento e os STLs.
+// Os mesmos contornos alimentam posição, prévia, orçamento, STL e 3MF.
 window.LetreiroModelo = (K,T) => {
  'use strict';
  const cache=new Map(), {CrossSection:CS}=K, rad=Math.PI/180;
@@ -369,23 +369,26 @@ window.LetreiroModelo = (K,T) => {
    for(const k of edges)if(!edges.has((k%points.size)*points.size+Math.floor(k/points.size)))return false;
    return true;
  }
- function manufacture(parts,height){
+ function manufacture(parts,height,{flat=false,tight=false,clearance=.06}={}){
    const k=height/180;
+   const depth=tight?1.8:.8;
    return scoped((hold,cs)=>{
      const section=(loops,f)=>cs(loops.map(path=>path.map(([x,y])=>[x*f,-y*f])));
      const block=(s,h,z=0)=>{const m=hold(s.extrude(h));return z?hold(m.translate([0,0,z])):m};
      const merge=(a,b)=>hold(a.add(b));
      const built=[];
-     function finish(p,solid,level){
-       let clean,mesh;
-       for(const eps of [.002,0,.009,.025]){
-         clean=eps?hold(solid.simplify(eps)):solid;
+     function geometry(solid){
+       for(const eps of [0,.002,.009,.025]){
+         const clean=eps?hold(solid.simplify(eps)):solid;
          if(clean.status()!=='NoError'||clean.isEmpty()||clean.volume()<=0)continue;
          const candidate=clean.getMesh();
-         if(closed(candidate)){mesh=candidate;break}
+         if(closed(candidate))return {positions:candidate.vertProperties.slice(),indices:candidate.triVerts.slice(),volume:clean.volume()};
        }
+     }
+     function finish(p,solid,level,channels=null){
+       const mesh=geometry(solid);
        if(!mesh)return false;
-       const positions=mesh.vertProperties.slice(),indices=mesh.triVerts.slice();
+       const {positions,indices}=mesh;
        let geo=new T.BufferGeometry();
        geo.setAttribute('position',new T.BufferAttribute(positions,3));
        geo.setIndex(new T.BufferAttribute(indices,1));
@@ -393,49 +396,78 @@ window.LetreiroModelo = (K,T) => {
        const box=geo.boundingBox;
        if(Math.max(box.max.x-box.min.x,box.max.y-box.min.y)>limit+.0001)throw Error('Reduza o tamanho do letreiro.');
        // Os topos seguem a mesma sequência no arquivo de fabricação e na vista giratória.
-       const bins=level.map(()=>[]);
-       for(let i=0;i<indices.length;i+=3){
-         const z=Math.max(...[0,1,2].map(d=>positions[3*indices[i+d]+2]));
-         const j=level.length===1?0:z>3.01?2:z>2.41?1:0;
-         bins[j].push(indices[i],indices[i+1],indices[i+2]);
-       }
-       let cursor=0;geo.setIndex(bins.flat());
-       bins.forEach((a,i)=>{if(a.length)geo.addGroup(cursor,a.length,i);cursor+=a.length});
+       if(channels){
+         const verts=[],faces=[];
+         let total=0;
+         for(let i=0;i<channels.length;i++){
+           const data=geometry(channels[i]);
+           if(!data)return false;
+           const offset=verts.length/3;
+           geo.addGroup(faces.length,data.indices.length,i);
+           for(const v of data.positions)verts.push(v);
+           for(const j of data.indices)faces.push(offset+j);
+           total+=data.volume;
+         }
+         if(Math.abs(total-mesh.volume)>Math.max(.05,mesh.volume*.0005))return false;
+         geo.setAttribute('position',new T.BufferAttribute(new Float32Array(verts),3));
+         geo.setIndex(faces);
+       }else geo.addGroup(0,indices.length,0);
        geo.computeVertexNormals();
-       built.push({geo,id:p.id,level,volume:clean.volume(),z:p.id==='base'?0:9.2,x:p.x*k,y:-p.y*k,angle:-p.angle*rad});
+       built.push({geo,id:p.id,level,stl:mesh,volume:mesh.volume,z:p.id==='base'?0:10-depth,x:p.x*k,y:-p.y*k,angle:-p.angle*rad});
        return true;
      }
      const fail=p=>{throw Error('Ajuste a posição ou o tamanho de '+titles[p.id].toLowerCase()+' e tente novamente.')};
      if(parts[0].id==='name'){
        const p=parts[0];
-       if(!finish(p,block(section(p.layers[0],p.size*k),4),['paper']))fail(p);
+       if(!finish(p,block(section(p.layers[0],p.size*k),4),['name']))fail(p);
        built[0].z=0;
        return built;
      }
      const initial=block(section(parts[0].layers[0],k),10);
      for(const p of parts.slice(1)){
        const [bottom,mid,top]=p.layers.map(l=>l.length?section(l,p.size*k):null);
-       if(!mid){if(!finish(p,block(bottom,4),['paper']))fail(p);continue}
-       if(!p.layers[2].length){
-         if(!finish(p,merge(block(bottom,2.4),block(mid,.6,2.4)),['paper','accent']))fail(p);
-         continue;
+       if(!mid){if(!finish(p,block(bottom,4),['name']))fail(p);continue}
+       const levels=top?['paper','accent','ink']:['paper','accent'];
+       const backing=top&&p.id!=='art'?hold(mid.add(top)):mid;
+       if(flat){
+         // Na face decorada, cada ponto pertence a uma única cor. O verso
+         // inteiro continua na última cor após a primeira camada de 0,12 mm.
+         const body=block(bottom,3);
+         const background=hold(body.subtract(block(backing,.32,2.88)));
+         const design=top?hold(mid.subtract(top)):mid;
+         const channels=[background,block(design,.12,2.88)];
+         if(top)channels.push(block(top,.12,2.88));
+         if(!finish(p,body,levels,channels))fail(p);
+       }else{
+         const channels=[block(bottom,2.4),block(backing,.6,2.4)];
+         if(top)channels.push(block(top,.6,3));
+         if(!finish(p,channels.reduce(merge),levels,channels))fail(p);
        }
-       const backing=p.id==='art'?mid:hold(mid.add(top));
-       const body=merge(merge(block(bottom,2.4),block(backing,.6,2.4)),block(top,.6,3));
-       if(!finish(p,body,['paper','accent','ink']))fail(p);
      }
      // A folga varia alguns centésimos se a borda do rebaixo tangenciar a da letra.
      const cuts=parts.slice(1).map(p=>section(plan(p),k));
-     for(const gap of [.22,.23,.21,.24]){
+     const gapTarget=tight?clearance:.22;
+     for(const gap of [gapTarget,gapTarget+.01,gapTarget+.02,gapTarget-.01].filter(mm=>mm>=0)){
        let body=initial;
        for(const cut of cuts){
-         const pocket=hold(cut.offset(gap,'Round',2,20));
-         body=hold(body.subtract(block(pocket,1,9.2)));
+         const pocket=gap?hold(cut.offset(gap,'Round',2,20)):cut;
+         body=hold(body.subtract(block(pocket,depth+.2,10-depth)));
        }
-       if(finish(parts[0],body,['letter']))return built;
+       if(finish(parts[0],body,['letter'])){built.gap=gap;return built}
      }
      fail(parts[0]);
    });
  }
- return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork};
+ function sample(gap){
+   return scoped((hold,cs)=>{
+     const box=(x,w,h)=>cs([[[x-w,-h],[x+w,-h],[x+w,h],[x-w,h]]]);
+     const pocket=hold(box(-8,5+gap,4+gap).extrude(2));
+     const seat=hold(hold(box(-8,7.5,6.5).extrude(3)).subtract(hold(pocket.translate([0,0,1.2]))));
+     const pair=hold(seat.add(hold(box(8,5,4).extrude(3))));
+     const m=pair.getMesh();
+     if(!closed(m))throw Error('Confira a folga de encaixe.');
+     return {positions:m.vertProperties.slice(),indices:m.triVerts.slice()};
+   });
+ }
+ return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample};
 };

@@ -95,11 +95,47 @@ assert(board(155,155,.4,[1,2,3,4]).fitsEnder);
 assert(board(200,200,.2,[1]).fitsEnder);
 console.log('Limites e tempo do quebra-cabeça conferidos.');
 
+function validarLetreiro(kernel){
+    const env={};
+    const source=['letra-modelo','projeto-3mf','letreiro-3mf'].map(file=>read('geradores/'+file+'.js')).join('\n');
+    // Captura os arquivos antes de fechar o ZIP para verificar o perfil do Orca.
+    new Script('(function(window,document,zipStoredFiles){'+source+'\n})').runInThisContext()(env,modelContext.document,x=>x);
+    const kit=env.LetreiroModelo(kernel,preview);
+    const square=r=>[[[-r,-r],[r,-r],[r,r],[-r,r]]];
+    const piece=(id,x,...layers)=>({id,x,y:0,size:1,angle:0,layers:layers.map(square)});
+    const parts=[piece('base',0,70),piece('name',-30,10),piece('date',30,12,9,4)];
+    const palette={paper:'#ffffff',accent:'#ffaa00',ink:'#171717'};
+    const profile=files=>JSON.parse(files.find(f=>f.name==='Metadata/project_settings.config').data);
+    for(const flat of [true,false]){
+        const built=kit.manufacture(parts,180,{flat,tight:true,clearance:.06});
+        assert.equal(built.gap,.06);
+        assert(kit.sample(built.gap).indices.length>0);
+        const date=built.find(x=>x.id==='date');
+        assert.equal(date.geo.groups.length,3);
+        assert(Math.abs(date.geo.boundingBox.max.z-(flat?3:3.6))<.001);
+        const plate=env.placaLetreiro(built,palette,flat);
+        const p=profile(plate.exportFile(k=>k));
+        assert.equal(p.filament_colour[flat?2:0],'#FFFFFF');
+        assert.equal(p.layer_height,'0.12');
+        assert.equal(p.nozzle_diameter[0],'0.2');
+        assert.equal(p.enable_prime_tower,'1');
+        assert(p.change_filament_gcode.includes(flat?'layer_num == 0':'layer_num > 0'));
+        const single=profile(env.placaUnicaLetreiro(built[0],palette.paper,'Nome'));
+        assert.equal(single.nozzle_diameter[0],'0.4');
+        assert.equal(single.enable_prime_tower,'0');
+        const repeated=env.placaLetreiro(built,{...palette,ink:palette.paper},flat);
+        assert.equal(repeated.channels.length,flat?2:3);
+        for(const item of built)item.geo.dispose();
+    }
+    console.log('Encaixe, acabamento e placas do letreiro conferidos.');
+}
+
 // Exercita a geometria real com um desenho monocromático em duas partes.
 // O canvas e a grade são mínimos para o teste rodar também sem navegador.
 async function validarBorda() {
     const kernel=await new Script(read('geradores/manifold-3.3.2.js')+';NollieSolid').runInThisContext().default();
     kernel.setup();
+    validarLetreiro(kernel);
     let image;
     const document={createElement:()=>({getContext:()=>({
         drawImage:img=>{image=img;},

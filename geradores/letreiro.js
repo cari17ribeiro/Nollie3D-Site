@@ -5,11 +5,14 @@
  const T=window.NolliePreview, front=$('front'), c=front.getContext('2d'),stage=$('stage');
  const fmt=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:1});
  const clamp=(x,l,h)=>Math.min(h,Math.max(l,x)),rad=Math.PI/180;
- const slots={letter:'Inicial',paper:'Nome e fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números'};
+ const slots={letter:'Inicial',name:'Nome',paper:'Fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números'};
  const styles={Slab:'Clássica',Pacifico:'Cursiva',Fredoka:'Redonda',Nunito:'Moderna'};
  let basefont='Slab',art=null,uploadId=0,reading=false,onlyName=false;
  const artHint=$('artStatus').textContent;
- const defaults={letter:'#2e0daf',paper:'#ffffff',accent:'#c9972f',ink:'#171717'};
+ const defaults={letter:'#2e0daf',name:'#ffffff',paper:'#ffffff',accent:'#c9972f',ink:'#171717'};
+ let flat=false,tight=false,plate=null;
+ const assembly=()=>({flat,tight:tight&&!onlyName,clearance:Number($('gap').value)});
+ const fitInfo=()=>assembly().tight?'Rebaixo de 1,8 mm e folga de '+built.gap.toFixed(2).replace('.',',')+' mm por lado. Teste a amostra antes de fazer a inicial.':'Rebaixo de 0,8 mm para colagem.';
  const colors={...defaults};
  let inventory=[],live=false,ready=false,busy=true,valid=false,dirty=false;
  let kit,parts=[],built=[],font='Pacifico',height=180,selected='name',zoom=1,drag=null,timer,three=null,turn=false,quote=null;
@@ -40,6 +43,7 @@
    const qty=$('qty').valueAsNumber, qtyOK=$('qty').validity.valid&&Number.isInteger(qty);
    $('order').disabled=!valid||busy||reading||!live||!qtyOK||!quote;
    $('download').disabled=!valid||busy||reading||!built.length;
+   $('photo').disabled=$('download').disabled;
    $('turn').disabled=$('download').disabled;
    $('labelPrice').textContent=qtyOK?'Orçamento · '+qty+' un.':'Orçamento';
    $('price').textContent=busy?'Calculando…':!valid?'Ajuste a peça':!qtyOK?'Veja a quantidade':fmt(quote.total);
@@ -59,11 +63,15 @@
    }
    const base=onlyName?0:cm3('base'),sides=perimeter*height/180*1.35*8.8/1000;
    const body=Math.min(base,Math.max(base*.38,base*.30+sides))+cm3('name');
-   const layers=Object.keys(slots).filter(k=>built.some(p=>p.level.includes(k)));
-   const changes=layers.filter((a,i)=>i&&colors[a]!==colors[layers[i-1]]).length;
+   plate=window.placaLetreiro(built,colors,flat);
+   const layers=[...(!onlyName?[colors.letter]:[]),colors.name,...(plate?.channels.map(c=>c.cor)||[])];
+   const changes=layers.filter((a,i)=>i&&a!==layers[i-1]).length;
    // Mesmo piso dos geradores da Nollie. Enfeites finos têm uma reserva de tempo própria.
    const grams=1.24*(body+labels)+5*changes;
-   const hours=body/10+Math.max(labels/3,ornaments.length*.5)+.15*changes;
+   // A 0,12 mm, os testes no Orca com 5 e 6 enfeites levaram 3h56 e 4h22,
+   // respectivamente. A torre já está considerada no tempo dessas placas.
+   const badgeHours=Math.max(labels/2.5,ornaments.length*.55);
+   const hours=body/10+badgeHours+.15*changes;
    const unit=Math.ceil(100*Math.max(10,3*(grams*.1+hours*(.095*.9146+.50))))/100;
    const qty=$('qty').valueAsNumber, total=unit*qty+6;
    const dim=kit.bounds(parts.flatMap(kit.plan));
@@ -71,13 +79,36 @@
    quote={unit,total,qty,size};
    $('dimensions').textContent='Medidas aproximadas de '+size+' (largura × altura).';
    $('pricing').textContent=$('qty').validity.valid&&Number.isInteger(qty)?'Primeiro letreiro por '+fmt(unit+6)+'. Cada cópia por '+fmt(unit)+'. Frete à parte.':'Escolha de 1 a 100 unidades.';
-   $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm.':'Inicial de 10 mm com 15% de preenchimento e 3 paredes.')+(ornaments.length?' Para os enfeites, use bico de 0,2 mm.':'');
+   $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm com bico de 0,4 mm.':'Bico de 0,4 mm para o nome e a inicial. Inicial de 10 mm com 15% de preenchimento e 3 paredes. '+fitInfo())+(plate?' Enfeites com bico de 0,2 mm. '+(flat?'Desenho na primeira camada.':'Cores por altura.'):'');
    enable();
  }
  function palette(){
    const box=$('palette');box.replaceChildren();
+   const badges=parts.some(p=>p.layers[1]?.length);
+   $('finish').hidden=!badges;
+   const themes=$('themes').querySelector('.styles');themes.replaceChildren();
+   for(const [title,initial,name,back,detail,ink] of [
+     ['Céu','2e0daf','ffffff','ffffff','c9972f','171717'],
+     ['Mel','b3a17a','171717','ffffff','c9972f','171717'],
+     ['Cereja','e34747','ffffff','ffffff','e34747','171717']
+   ]){
+     const values=[initial,name,back,detail,ink].map(s=>'#'+s);
+     if(!values.every(c=>inventory.some(v=>v.cor.toLowerCase()===c)))continue;
+     const b=document.createElement('button');b.textContent=title;
+     const sw=document.createElement('span');
+     for(const color of new Set(values)){
+       const dot=document.createElement('i');dot.style.background=color;sw.append(dot);
+     }
+     b.prepend(sw);
+     b.onclick=()=>{
+       Object.keys(colors).forEach((k,i)=>colors[k]=inventory.find(v=>v.cor.toLowerCase()===values[i]).cor);
+       palette();if(turn)render3d();else paint();price();
+     };
+     themes.append(b);
+   }
+   $('themes').hidden=onlyName||!themes.childElementCount;
    for(const [slot,title]of Object.entries(slots)){
-     if(onlyName&&slot!=='paper')continue;
+     if(onlyName&&slot!=='name'||slot==='paper'&&!badges)continue;
      if((slot==='accent'||slot==='ink')&&!parts.some(p=>p.layers[slot==='ink'?2:1]?.length))continue;
      const div=document.createElement('div');div.className='swatches';
      const name=document.createElement('div');name.className='tone';name.textContent=onlyName?'Cor do nome':title;
@@ -121,6 +152,7 @@
      front.width=Math.round(w*dpr);front.height=Math.round(h*dpr);
    }
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+   if(!exporting)$('handles').hidden=true;
    if(!parts.length)return;
    const box=kit.bounds(parts.flatMap(kit.plan));
    const span=Math.max(203,2*Math.max(-box.x,box.x+box.w)+10);
@@ -142,16 +174,22 @@
    for(const p of parts){
      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
      const isBase=p.id==='base';
-     slab(p.path,isBase?colors.letter:colors.paper,isBase?3.2:1.4,isBase?4:1.4);
+     slab(p.path,isBase?colors.letter:p.id==='name'?colors.name:colors.paper,isBase?3.2:1.4,isBase?4:1.4);
      if(p.layers[1]){
-       slab(path(p.layers[1]),colors.accent,.24,.25);
-       slab(path(p.layers[2]),colors.ink,.29,.24);
+       if(flat){
+         ctx.fillStyle=colors.accent;ctx.fill(path(p.layers[1]),'evenodd');
+         ctx.fillStyle=colors.ink;ctx.fill(path(p.layers[2]),'evenodd');
+       }else{
+         slab(path(p.layers[1]),colors.accent,.24,.25);
+         slab(path(p.layers[2]),colors.ink,.29,.24);
+       }
      }
      if(!exporting&&drag?.id===p.id){
        ctx.lineWidth=.9;ctx.strokeStyle='#009a8b';ctx.setLineDash([3,2]);ctx.stroke(p.path);
      }
      ctx.restore();
    }
+   if(!exporting)showHandles();
  }
  function clear3d(){
    if(!three)return;
@@ -191,6 +229,7 @@
    $('turn').querySelector('span').textContent=turn?'Editar':'Girar';
    $('guide').textContent=turn?'Arraste para girar o letreiro':onlyName?'Use Girar para ver o nome de lado':'Arraste os detalhes para mudar de lugar';
    $('orbit').hidden=!turn;front.hidden=turn;
+   $('handles').hidden=true;
    if(turn){try{render3d()}catch(e){view(false);alertUser('A rotação 3D está indisponível neste aparelho.');console.warn(e)}}
    else paint();
  }
@@ -210,6 +249,7 @@
    }
    document.querySelector('.scroll').scrollTop=0;
    if(id==='place'&&turn)view(false);
+   showHandles();
  }
  all('[data-page],[data-go]').forEach(b=>b.onclick=()=>page(b.dataset.go||b.dataset.page));
  function toggleNav(flag){$('nollieNav').classList.toggle('open',flag);$('menu').setAttribute('aria-expanded',flag)}
@@ -217,15 +257,19 @@
  document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleNav(false)});
  document.querySelector('main').addEventListener('pointerdown',()=>toggleNav(false));
  function release(){
-   clear3d();built.forEach(p=>p.geo.dispose());built=[];valid=false;
+   clear3d();built.forEach(p=>p.geo.dispose());built=[];plate=null;valid=false;
  }
  function finish(){
    clearTimeout(timer);busy=false;release();
    try{
      const message=dataError(read())||(!parts.length?'Revise os dados.':kit.validate(parts,height));
      alertUser(message);
-     if(!message){built=kit.manufacture(parts,height);valid=true}
-   }catch(e){console.error(e);alertUser(e.message?.startsWith('Ajuste a posição')?e.message:'Não foi possível formar a peça. Reorganize os detalhes ou altere o tamanho.')}
+     if(!message){
+       built=kit.manufacture(parts,height,assembly());
+       window.placaLetreiro(built,colors,flat);
+       valid=true;
+     }
+   }catch(e){console.error(e);alertUser(/^(Ajuste a posição|Reduza o tamanho)/.test(e.message)?e.message:'Não foi possível formar a peça. Reorganize os detalhes ou altere o tamanho.')}
    if(!valid&&turn)view(false);
    if(turn)render3d();price();
  }
@@ -236,9 +280,10 @@
  function reposition(){paint();invalidate();timer=setTimeout(finish,160)}
  function refresh(force=false){
    if(!ready)return;
+   historyReset();
    invalidate();
    const value=read(),error=dataError(value);
-   if(error){parts=[];$('nameFit').textContent='';paint();finish();return}
+   if(error){parts=[];$('nameFit').textContent='';$('piece').replaceChildren();palette();paint();finish();return}
    try{
      const changed=force||!dirty||parts[0]?.letter!==value.base||byId('name')?.lines.join(' ')!==value.name;
      parts=kit.make(value,changed?{}:settings());
@@ -270,14 +315,41 @@
  }
  $('removeArt').onclick=()=>{clearArt();refresh(true)};
  $('upload').onclick=()=>$('image').click();
+ async function loadDrawing(file){
+   if(file.type!=='image/svg+xml'){
+     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Escolha um PNG, JPG ou WebP de até 15 MB ou um SVG simples.');
+     return createImageBitmap(file);
+   }
+   const error='Use um SVG simples com formas e caminhos, de até 1 MB. Converta textos em curvas ou envie PNG.';
+   if(file.size>1024*1024)throw Error(error);
+   const source=await file.text();
+   if(/<!DOCTYPE|<\?xml-stylesheet/i.test(source))throw Error(error);
+   const root=new DOMParser().parseFromString(source,'image/svg+xml').documentElement;
+   if(root.localName!=='svg'||root.namespaceURI!=='http://www.w3.org/2000/svg')throw Error(error);
+   for(const el of [root,...root.querySelectorAll('*')]){
+     if(!/^(svg|g|path|rect|circle|ellipse|polygon|polyline|line|title|desc)$/.test(el.localName))throw Error(error);
+     for(const a of el.attributes){
+       if(/^(on|href|src)/i.test(a.localName)||/url\s*\(|@import/i.test(a.value))throw Error(error);
+     }
+   }
+   // A arte nunca entra no documento. Rasterizar só como imagem isolada.
+   const box=root.viewBox.baseVal;
+   const w=box.width||parseFloat(root.getAttribute('width')),h=box.height||parseFloat(root.getAttribute('height'));
+   if(!(w>0&&h>0&&Number.isFinite(w+h)))throw Error(error);
+   if(!box.width)root.setAttribute('viewBox','0 0 '+w+' '+h);
+   const s=768/Math.max(w,h);
+   root.setAttribute('width',Math.max(1,Math.round(w*s)));root.setAttribute('height',Math.max(1,Math.round(h*s)));
+   const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'}));
+   try{const img=new Image();img.src=url;await img.decode();return img}
+   finally{URL.revokeObjectURL(url)}
+ }
  $('image').onchange=async()=>{
    const file=$('image').files[0];if(!file)return;
    const id=++uploadId;
    $('image').value='';reading=true;enable();showArt('Preparando o desenho…');
    let bitmap;
    try{
-     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Escolha um PNG, JPG ou WebP de até 15 MB.');
-     bitmap=await createImageBitmap(file);
+     bitmap=await loadDrawing(file);
      if(id!==uploadId)return;
      art=kit.artwork(bitmap);
      selected='art';view(false);
@@ -287,13 +359,14 @@
      const hint=/^(Use |Escolha |O traço)/.test(e.message)?e.message:'Não consegui recortar a imagem. Use um desenho com contorno bem definido.';
      if(id===uploadId)showArt(hint+(art?' O enfeite anterior foi mantido.':''),true);
    }finally{
-     bitmap?.close();if(id===uploadId){reading=false;enable()}
+     bitmap?.close?.();if(id===uploadId){reading=false;enable()}
    }
  };
  $('restart').onclick=()=>{
    if(!window.confirm('Voltar ao exemplo da Elisa e descartar suas alterações?'))return;
    for(const el of all('#birth input,#qty')){el.value=el.defaultValue;el.checked=el.defaultChecked}
    $('letter').value='';height=180;font='Pacifico';basefont='Slab';zoom=1;clearArt();onlyName=false;
+   flat=false;tight=false;$('gap').value='0.06';
    for(const [key,hex]of Object.entries(defaults))if(inventory.some(v=>v.cor===hex))colors[key]=hex;
    switches();view(false);page('birth');refresh(true);
  };
@@ -305,8 +378,22 @@
    all('[data-height]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.height===height));
    all('[data-font]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.font===font));
    all('[data-basefont]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.basefont===basefont));
+   all('[data-finish]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.finish==='flat')===flat));
+   all('[data-mount]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mount==='tight')===tight));
+   $('mount').hidden=onlyName;
+   $('fit').hidden=!assembly().tight;
+   $('mountNote').textContent=tight?'Rebaixos mais fundos e ajustados. A firmeza pode variar. O arquivo inclui um teste de encaixe.':'Os espaços na inicial guiam a colagem.';
  }
  switches();
+ function updateBuild(){
+   switches();
+   if(!ready)return;
+   if(busy){refresh();return}
+   paint();finish();
+ }
+ all('[data-finish]').forEach(b=>b.onclick=()=>{flat=b.dataset.finish==='flat';updateBuild()});
+ all('[data-mount]').forEach(b=>b.onclick=()=>{tight=b.dataset.mount==='tight';updateBuild()});
+ $('gap').onchange=updateBuild;
  all('[data-model]').forEach(b=>b.onclick=()=>{
    onlyName=b.dataset.model==='name';zoom=1;switches();view(false);refresh(true);
  });
@@ -314,6 +401,24 @@
  all('[data-font]').forEach(b=>b.onclick=()=>{font=b.dataset.font;switches();refresh(true)});
  all('[data-basefont]').forEach(b=>b.onclick=()=>{basefont=b.dataset.basefont;switches();refresh(true)});
  $('qty').oninput=price;
+ const past=[],future=[];
+ function historyControls(){
+   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
+ }
+ function historyReset(){past.length=future.length=0;historyControls()}
+ function remember(before){
+   if(!before||JSON.stringify(before)===JSON.stringify(settings()))return;
+   past.push(before);if(past.length>40)past.shift();future.length=0;historyControls();
+ }
+ function restore(from,to){
+   if(!from.length||drag)return;
+   to.push(settings());
+   const s=from.pop();
+   for(const p of parts)Object.assign(p,s[p.id]);
+   dirty=true;historyControls();syncRanges();paint();finish();
+ }
+ $('undo').onclick=()=>restore(past,future);
+ $('redo').onclick=()=>restore(future,past);
  const ranges=[['x','Horizontal',-95,95,1,'mm'],['y','Vertical',-95,95,1,'mm'],['angle','Rotação',-180,180,1,'°'],['size','Tamanho',75,130,1,'%']];
  function syncRanges(){
    const p=byId(selected);if(!p)return;
@@ -329,13 +434,29 @@
    const labelNode=document.createElement('label');
    labelNode.innerHTML='<span class="rangeTitle">'+title+'<output id="val-'+key+'"></output></span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" id="adj-'+key+'">';
    $('sliders').append(labelNode);
+   let start=null;
+   $('adj-'+key).onchange=()=>{remember(start);start=null};
    $('adj-'+key).oninput=e=>{
      const p=byId(selected);if(!p)return;
+     start??=settings();
      p[key]=+e.target.value/(key==='size'?100:1);dirty=true;syncRanges();reposition();
    };
  }
- $('piece').onchange=()=>{selected=$('piece').value;syncRanges()};
- $('auto').onclick=()=>{zoom=1;refresh(true)};
+ $('piece').onchange=()=>{selected=$('piece').value;syncRanges();showHandles()};
+ $('auto').onclick=()=>{
+   if(!parts.length||busy){refresh(true);return}
+   const before=settings();zoom=1;kit.arrange(parts);dirty=false;remember(before);
+   syncRanges();paint();finish();
+ };
+ function showHandles(){
+   const el=$('handles'),p=byId(selected);
+   el.hidden=turn||onlyName||$('place').hidden||!p;
+   if(el.hidden)return;
+   const b=kit.bounds(kit.plan(p));
+   const width=b.w*ui.s+12,height=Math.max(44,b.h*ui.s+12);
+   Object.assign(el.style,{left:(ui.x+b.x*ui.s-6)+'px',top:(ui.y+(b.y+b.h/2)*ui.s-height/2)+'px',
+     width:width+'px',height:height+'px'});
+ }
  function point(e){
    const box=front.getBoundingClientRect();
    return [(e.clientX-box.left-ui.x)/ui.s,(e.clientY-box.top-ui.y)/ui.s];
@@ -349,55 +470,101 @@
    });
    c.restore();return found;
  }
- front.onpointerdown=e=>{
+ function startGesture(e,mode){
    if(busy||drag||!parts.length||e.button!==0)return;
-   const p=pick(e);if(!p)return;
+   const p=mode==='move'?pick(e):byId(selected);if(!p)return;
    const [x,y]=point(e);
-   drag={id:p.id,p,pointer:e.pointerId,x:p.x-x,y:p.y-y};
-   front.setPointerCapture(e.pointerId);selected=p.id;syncRanges();paint();
- };
- front.onpointermove=e=>{
-   if(!drag){front.style.cursor=pick(e)?'grab':'default';return}
+   drag={id:p.id,p,pointer:e.pointerId,x:p.x-x,y:p.y-y,mode,before:settings(),
+     startAngle:Math.atan2(y-p.y,x-p.x),radius:Math.max(1,Math.hypot(x-p.x,y-p.y))};
+   e.currentTarget.setPointerCapture(e.pointerId);selected=p.id;syncRanges();
+   if($('place').hidden)page('place');
+   paint();
+ }
+ front.onpointerdown=e=>startGesture(e,'move');
+ for(const [id,key] of [['resize','size'],['rotate','angle']]){
+   $(id).onpointerdown=e=>startGesture(e,id);
+   $(id).onkeydown=e=>{
+     if(!e.key.startsWith('Arrow'))return;
+     e.preventDefault();
+     const input=$('adj-'+key);
+     if(e.key==='ArrowUp'||e.key==='ArrowRight')input.stepUp();else input.stepDown();
+     input.dispatchEvent(new Event('input'));input.dispatchEvent(new Event('change'));
+   };
+ }
+ stage.onpointermove=e=>{
+   if(!drag){if(e.target===front)front.style.cursor=pick(e)?'grab':'default';return}
    if(drag.pointer!==e.pointerId)return;
-   const [x,y]=point(e);
-   drag.p.x=clamp(x+drag.x,-95,95);drag.p.y=clamp(y+drag.y,-95,95);
+   const [x,y]=point(e),{p,before,mode}=drag;
+   if(mode==='move'){
+     p.x=clamp(x+drag.x,-95,95);p.y=clamp(y+drag.y,-95,95);
+   }else if(mode==='rotate'){
+     const angle=before[p.id].angle+(Math.atan2(y-p.y,x-p.x)-drag.startAngle)/rad;
+     p.angle=Math.round((angle+540)%360-180);
+   }else{
+     p.size=clamp(Math.round(100*before[p.id].size*Math.hypot(x-p.x,y-p.y)/drag.radius),75,+$('adj-size').max)/100;
+   }
    dirty=true;invalidate();syncRanges();paint();
  };
- front.onlostpointercapture=e=>{
+ stage.onlostpointercapture=e=>{
    if(!drag||e.pointerId!==drag.pointer)return;
-   drag=null;paint();finish();
+   remember(drag.before);drag=null;paint();if(busy)finish();
  };
  function description(){
    const v=read();
-   if(onlyName)return ['Letreiro só com o nome · '+v.name,'Fonte '+styles[font]+' · '+byId('name').lines.join(' / '),'Cor '+label('paper'),'Medida total aproximada '+quote.size].join('\n');
+   if(onlyName)return ['Letreiro só com o nome · '+v.name,'Fonte '+styles[font]+' · '+byId('name').lines.join(' / '),'Cor '+label('name'),'Medida total aproximada '+quote.size].join('\n');
    return ['Letreiro de nascimento · '+v.name,'Inicial '+v.base+' · '+num(height/10)+' cm · '+styles[basefont],
      'Nome · '+styles[font]+' · '+byId('name').lines.join(' / '),art?'Enfeite com imagem personalizada':'',
+     plate?(flat?'Enfeites lisos':'Enfeites em relevo'):'',tight?'Encaixe justo':'Montagem com cola',
      v.date?'Data '+v.date.split('-').reverse().join('/'):'',v.time?'Horário '+v.time:'',
      v.weight?'Peso '+v.weight+' g':'',v.length?'Comprimento '+num(+v.length)+' cm':'',v.feet?'Pezinhos com coração':'',
      ...Object.keys(slots).filter(k=>built.some(p=>p.level.includes(k))).map(k=>slots[k]+' · '+label(k)),
      'Medida total aproximada '+quote.size].filter(Boolean).join('\n');
  }
+ function previewPNG(){
+   const img=document.createElement('canvas');img.width=img.height=1400;
+   paint(img.getContext('2d'),true);
+   return Uint8Array.from(atob(img.toDataURL('image/png').split(',')[1]),s=>s.charCodeAt(0));
+ }
+ function download(data,type,ext){
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob([data],{type}));
+   link.download='Nollie-Letreiro-'+read().base+'.'+ext;
+   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+ }
+ $('photo').onclick=()=>download(previewPNG(),'image/png','png');
  function save(){
    if(!valid||busy||!built.length)return false;
    try{
      const exporter=new T.STLExporter(),files=[];
-     for(const p of built){
-       const mesh=new T.Mesh(p.geo);
-       const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();
-       files.push({name:({base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho'})[p.id]+'.stl',data:new Uint8Array(bytes.buffer)});
+     function addSTL(name,data){
+       const geo=new T.BufferGeometry();
+       geo.setAttribute('position',new T.BufferAttribute(data.positions,3));
+       geo.setIndex(new T.BufferAttribute(data.indices,1));
+       const mesh=new T.Mesh(geo);
+       const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();geo.dispose();
+       files.push({name:name+'.stl',data:new Uint8Array(bytes.buffer)});
      }
-     const img=document.createElement('canvas');img.width=img.height=1400;paint(img.getContext('2d'),true);
-     const png=Uint8Array.from(atob(img.toDataURL('image/png').split(',')[1]),s=>s.charCodeAt(0));
-     files.push({name:'montagem.png',data:png});
-     files.push({name:'leia-me.txt',data:[description(),'','Imprima cada arquivo com o verso na mesa, em mm, sem redimensionar.',
-       onlyName?'Nome de 4 mm.':'A inicial de 10 mm já inclui os rebaixos. Use a imagem para orientar a montagem e cole o nome de 4 mm e os detalhes. Faça um teste de encaixe antes de colar.',
-       'Referência para o nome e a inicial com bico de 0,4 mm, camadas de 0,2 mm, 15% no miolo, 3 paredes e 3 camadas de topo e fundo.',
-       parts.length>2?'Para os enfeites, use bico de 0,2 mm e camadas de 0,12 mm, inclusive a primeira. Comece com '+label('paper')+', mude após 2,40 mm para '+label('accent')+' e após 3,00 mm para '+label('ink')+'. Termine em 3,60 mm. Pule trocas de cores iguais.':'',
-       !onlyName&&art&&!art.layers[2].length?'O enfeite 08 termina em 3,00 mm. Use somente as duas primeiras cores.':'',
-       'Os STLs não incluem pausas programadas. Peça decorativa com partes pequenas.'].join('\r\n')});
-     const link=document.createElement('a');
-     link.href=URL.createObjectURL(new Blob([zipStoredFiles(files)],{type:'application/zip'}));
-     link.download='Nollie-Letreiro-'+read().base+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+     const names={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho'};
+     for(const p of built){
+       addSTL(names[p.id],p.stl);
+       if(p.level.length===1){
+         const key=p.level[0];
+         files.push({name:names[p.id]+'.3mf',data:window.placaUnicaLetreiro(p,colors[key],label(key))});
+       }
+     }
+     if(assembly().tight)addSTL('teste-encaixe',kit.sample(built.gap));
+     if(plate)files.push({name:'enfeites.3mf',data:plate.exportFile(label)});
+     files.push({name:'montagem.png',data:previewPNG()});
+     files.push({name:'leia-me.txt',data:[description(),'','Use as medidas em mm, sem redimensionar. Siga a imagem para a montagem.',
+       onlyName?'Nome de 4 mm.':'Inicial de 10 mm e nome de 4 mm. '+fitInfo(),
+       assembly().tight?'Não force as peças. Se necessário, ajuste a folga em Medidas > Informações técnicas. A fixação pode precisar de cola.':'',
+       'Abra cada 3MF como projeto separado no OrcaSlicer. Use o STL ou o 3MF da mesma peça, sem duplicar.',
+       'Perfil de referência da Ender-3 V3 SE com PLA. Nome e inicial com o verso na mesa, bico de 0,4 mm, camadas de 0,2 mm, 15% de preenchimento, 3 paredes e 3 camadas de topo e fundo.',
+       plate?'Para cores nos enfeites, abra enfeites.3mf como projeto no OrcaSlicer. Os STLs individuais são alternativas de uma cor.':'',
+       plate?'Enfeites com bico de 0,2 mm e camadas de 0,12 mm. Confira o perfil e o suporte a M600 antes de fatiar.':'',
+       plate?(flat?'Frente voltada para a mesa. Trocas apenas na primeira camada.':'Frente para cima. Trocas por altura.')+' Ordem das cores — '+plate.channels.map(c=>label(c.key)+(flat?'':' até '+num(c.top)+' mm')).join(' → ')+'.':'',
+       'Os STLs não incluem pausas programadas. Peça decorativa com partes pequenas.'].filter(Boolean).join('\r\n')});
+     download(zipStoredFiles(files),'application/zip','zip');
      return true;
    }catch(e){console.error(e);$('confirm').close();alertUser('Falha no download. Tente novamente.');return false}
  }

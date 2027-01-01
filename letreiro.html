@@ -8,14 +8,16 @@
 <meta name="description" content="Monte um letreiro com a inicial, o nome e os primeiros detalhes do bebê. Escolha suas cores, mova os enfeites e veja o orçamento.">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="geradores/painel.css?v=letra1">
-<link rel="stylesheet" href="geradores/letreiro.css?v=letra1">
+<link rel="stylesheet" href="geradores/letreiro.css?v=letra2">
 <script defer src="cores-nollie.js?v=estoque2"></script>
 <script defer src="geradores/painel.js?v=letra1"></script>
 <script defer src="geradores/preview-160.js"></script>
 <script defer src="geradores/manifold-3.3.2.js"></script>
 <script defer src="geradores/zip.js"></script>
-<script defer src="geradores/letra-modelo.js?v=letra1"></script>
-<script defer src="geradores/letreiro.js?v=letra1"></script>
+<script defer src="geradores/projeto-3mf.js?v=letra2"></script>
+<script defer src="geradores/letreiro-3mf.js?v=letra2"></script>
+<script defer src="geradores/letra-modelo.js?v=letra2"></script>
+<script defer src="geradores/letreiro.js?v=letra2"></script>
 </head>
 <body id="letreiro">
 <header class="top-nav nollie-header">
@@ -37,6 +39,10 @@
   <div id="stage">
    <canvas id="front" aria-label="Prévia. Arraste o nome e os enfeites. Também é possível mover em Posição."></canvas>
    <div id="orbit" hidden></div>
+   <div id="handles" hidden>
+    <button id="rotate" title="Arraste para girar" aria-label="Girar a peça. Use as setas ou arraste."><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button>
+    <button id="resize" title="Arraste para redimensionar" aria-label="Redimensionar a peça. Use as setas ou arraste."><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 12V5h7m7 7v7h-7"/></svg></button>
+   </div>
    <span id="loading" role="status">Preparando o letreiro…</span>
   </div>
   <div class="guide" id="guide">Arraste os detalhes para mudar de lugar</div>
@@ -45,6 +51,7 @@
    <button id="center" aria-label="Centralizar e ajustar"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
    <button id="plus" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
    <button id="turn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg><span>Girar</span></button>
+   <button id="photo" title="Salvar prévia em PNG" aria-label="Salvar prévia em PNG" disabled><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
   </div>
   <output id="notice" hidden></output>
  </section>
@@ -75,26 +82,35 @@
     <p class="hint">Deixe em branco o que preferir não mostrar.</p>
     <label class="toggle"><svg viewBox="0 0 42 28" aria-hidden="true"><g fill="#f8ae73"><path d="M12 8c-8 3-2 10-1 14s8 3 7-2-1-14-6-12Zm18 0c8 3 2 10 1 14s-8 3-7-2 1-14 6-12Z"/><circle cx="15" cy="4" r="2.1"/><circle cx="9" cy="5" r="1.5"/><circle cx="5" cy="8" r="1.2"/><circle cx="27" cy="4" r="2.1"/><circle cx="33" cy="5" r="1.5"/><circle cx="37" cy="8" r="1.2"/></g></svg>Pezinhos com coração<input id="feet" type="checkbox" role="switch" checked></label>
     <div class="ornament">
-     <input type="file" id="image" accept="image/png,image/jpeg,image/webp" hidden>
+     <input type="file" id="image" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
      <button id="upload" disabled><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="20" height="20" rx="4" fill="#fffdf2"/><path d="m3 20 6-7 5 5 3-3 5 5v2q0 3-4 3H6q-3 0-3-3Z" fill="#98cfc5"/><circle cx="14" cy="10" r="2" fill="#ffbb4a"/><path d="M18 5h9m-4.5-4.5v9"/></svg><span>Enfeite com minha imagem</span></button>
      <button id="removeArt" class="minor" hidden>Remover</button>
-     <p class="hint" id="artStatus" role="status">Envie uma ilustração em PNG, JPG ou WebP. Prefira fundo transparente ou liso.</p>
+     <p class="hint" id="artStatus" role="status">Use PNG, JPG, WebP ou SVG simples com fundo transparente ou liso.</p>
     </div>
     </div>
     <button class="next" data-go="design">Escolher fontes e cores <span aria-hidden="true">→</span></button>
    </section>
    <section id="design" hidden>
+    <div id="finish">
+     <h2>Acabamento dos enfeites</h2>
+     <div class="styles">
+      <button data-finish="raised" aria-pressed="true"><svg viewBox="0 0 48 32"><path fill="#e6aa61" d="M4 13v5l20 11 20-11v-5"/><path fill="#fff6df" d="M4 13 24 3l20 10-20 11Z"/><path fill="#b44c29" d="M14 8v5l10 7 10-7V8Z"/><path fill="#fa8861" d="M24 5C16-1 10 6 16 10l8 5 8-5C38 6 32-1 24 5Z"/></svg>Em relevo</button>
+      <button data-finish="flat" aria-pressed="false"><svg viewBox="0 0 48 32"><path fill="#e6aa61" d="M4 13v5l20 11 20-11v-5"/><path fill="#fff6df" d="M4 13 24 3l20 10-20 11Z"/><path fill="#fa8861" d="M24 11C17 6 11 12 17 15l7 4 7-4C37 12 31 6 24 11Z"/></svg>Lisos</button>
+     </div>
+    </div>
     <h2>Fonte da inicial</h2>
     <div class="styles initials"><button data-basefont="Slab">Clássica</button><button data-basefont="Fredoka">Redonda</button><button data-basefont="Nunito">Moderna</button></div>
     <h2>Fonte do nome</h2>
     <div class="styles names"><button data-font="Pacifico">Cursiva</button><button data-font="Fredoka">Redonda</button><button data-font="Nunito">Moderna</button><button data-font="Slab">Clássica</button></div>
+    <div id="themes" hidden><h2>Combinações de cores</h2><div class="styles"></div></div>
     <div id="palette"></div><p id="stock" class="hint"></p>
     <button class="next" data-go="place">Organizar detalhes <span aria-hidden="true">→</span></button>
     <button class="next" data-go="size" hidden>Escolher tamanho <span aria-hidden="true">→</span></button>
    </section>
    <section id="place" hidden>
     <h2>Organize o letreiro</h2>
-    <p class="hint">Arraste na prévia ou ajuste a peça aqui.</p>
+    <p class="hint">Toque na peça e arraste os botões para girar ou mudar o tamanho.</p>
+    <div class="history"><button id="undo" disabled>↶ Desfazer</button><button id="redo" disabled>Refazer ↷</button></div>
     <label>Peça<select id="piece"></select></label>
     <div id="sliders"></div>
     <button id="auto" class="next">Organizar automaticamente</button>
@@ -103,9 +119,17 @@
     <h2>Tamanho da inicial</h2>
     <div class="styles" id="heights"><button data-height="150">15 cm</button><button data-height="180" aria-pressed="true">18 cm</button><button data-height="200">20 cm</button></div>
     <p id="dimensions"></p>
+    <div id="mount">
+     <h2>Montagem</h2>
+     <div class="styles"><button data-mount="glue" aria-pressed="true">Para colar</button><button data-mount="tight" aria-pressed="false">Encaixe justo</button></div>
+     <p id="mountNote" class="hint">Os espaços na inicial guiam a colagem.</p>
+    </div>
     <label>Quantidade<input type="number" min="1" max="100" value="1" step="1" inputmode="numeric" id="qty"></label>
     <p id="pricing"></p>
-    <details><summary>Informações técnicas</summary><p id="technical"></p><p>Área útil de 21 × 21 cm. O ZIP contém o modelo em STL, um guia e uma imagem.</p></details>
+    <details><summary>Informações técnicas</summary>
+     <label id="fit" hidden>Folga por lado<select id="gap"><option value="0">0 mm</option><option value="0.06" selected>0,06 mm</option><option value="0.12">0,12 mm</option></select></label>
+     <p id="technical"></p><p>Área útil de 21 × 21 cm. O ZIP inclui projetos 3MF separados para a Ender-3 V3 SE, STLs, guia e prévia.</p>
+    </details>
    </section>
   </div>
  </aside>
