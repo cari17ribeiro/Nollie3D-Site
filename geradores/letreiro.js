@@ -6,7 +6,8 @@
  const fmt=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:1});
  const clamp=(x,l,h)=>Math.min(h,Math.max(l,x)),rad=Math.PI/180;
  const slots={letter:'Inicial',name:'Nome',paper:'Fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números'};
- const styles={Slab:'Clássica',Pacifico:'Cursiva',Fredoka:'Redonda',Nunito:'Moderna'};
+ const typeLibrary=window.FontesLetreiro;
+ const styles=Object.fromEntries(typeLibrary.list.map(f=>[f.id,f.name]));
  let basefont='Slab',art=null,uploadId=0,reading=false,onlyName=false;
  const artHint=$('artStatus').textContent;
  const defaults={letter:'#2e0daf',name:'#ffffff',paper:'#ffffff',accent:'#c9972f',ink:'#171717'};
@@ -243,12 +244,14 @@
  stage.addEventListener('wheel',e=>{if(e.ctrlKey)return;e.preventDefault();zoomBy(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-100,100)*.00115))},{passive:false});
  new ResizeObserver(()=>{if(ready){paint();if(turn)render3d()}}).observe(stage);
  function page(id){
+   gallery.close(false);
    for(const b of all('[data-page]')){
      const active=b.dataset.page===id;
      b.setAttribute('aria-pressed',active);$(b.dataset.page).hidden=!active;
    }
    document.querySelector('.scroll').scrollTop=0;
    if(id==='place'&&turn)view(false);
+   if(id==='design')gallery.refresh();
    showHandles();
  }
  all('[data-page],[data-go]').forEach(b=>b.onclick=()=>page(b.dataset.go||b.dataset.page));
@@ -376,8 +379,6 @@
    document.querySelector('#design [data-go=size]').hidden=!onlyName;
    all('[data-model]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.model==='name')===onlyName));
    all('[data-height]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.height===height));
-   all('[data-font]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.font===font));
-   all('[data-basefont]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.basefont===basefont));
    all('[data-finish]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.finish==='flat')===flat));
    all('[data-mount]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mount==='tight')===tight));
    $('mount').hidden=onlyName;
@@ -398,8 +399,15 @@
    onlyName=b.dataset.model==='name';zoom=1;switches();view(false);refresh(true);
  });
  all('[data-height]').forEach(b=>b.onclick=()=>{height=+b.dataset.height;switches();refresh()});
- all('[data-font]').forEach(b=>b.onclick=()=>{font=b.dataset.font;switches();refresh(true)});
- all('[data-basefont]').forEach(b=>b.onclick=()=>{basefont=b.dataset.basefont;switches();refresh(true)});
+ const gallery=window.escolherFonte({
+   state:()=>({...read(),basefont}),
+   apply:(initial,id)=>{
+     if(initial)basefont=id;else font=id;
+     // Preserve os ajustes manuais se a nova fonte ainda couber na composição.
+     refresh();
+     if(dirty&&!valid&&parts.length)refresh(true);
+   }
+ });
  $('qty').oninput=price;
  const past=[],future=[];
  function historyControls(){
@@ -586,10 +594,10 @@
    try{
      const stockLocal=fetch('filamentos.json').then(r=>r.json()).catch(()=>[]);
      window.observarCoresNollie(stock);
-     const [kernel,rows]=await Promise.all([window.NollieSolid.default(),stockLocal,...Object.keys(styles).map(f=>document.fonts.load((f==='Nunito'?'800 ':'')+'160px '+f))]);
+     const [kernel,rows]=await Promise.all([window.NollieSolid.default(),stockLocal,...typeLibrary.list.filter(f=>!f.file).map(f=>typeLibrary.load(f.id))]);
      kernel.setup();kit=window.LetreiroModelo(kernel,T);
      if(!live)inventory=rows;
-     ready=true;$('upload').disabled=false;$('loading').hidden=true;refresh(true);
+     ready=true;$('upload').disabled=false;$('loading').hidden=true;refresh(true);gallery.refresh();
    }catch(e){
      console.error(e);$('loading').textContent='Não foi possível abrir a prévia. Recarregue a página.';$('price').textContent='Indisponível';
    }

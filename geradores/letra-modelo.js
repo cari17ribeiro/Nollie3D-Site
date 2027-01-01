@@ -5,7 +5,7 @@ window.LetreiroModelo = (K,T) => {
  const cache=new Map(), {CrossSection:CS}=K, rad=Math.PI/180;
  const titles={base:'Inicial',name:'Nome',date:'Data',time:'Horário',length:'Régua',weight:'Peso',feet:'Pezinhos',art:'Meu desenho'};
  const limit=210; // Mesa de 220 mm, com 5 mm de margem de cada lado.
- const typeface=font=>(font==='Nunito'?'800 ':'')+'160px '+font;
+ const typeface=window.FontesLetreiro?.typeface||(font=>(font==='Nunito'?'800 ':'')+'160px '+font);
  const canv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
  const measure=canv(2,2).getContext('2d');
  const bounds=loops=>{
@@ -175,7 +175,8 @@ window.LetreiroModelo = (K,T) => {
        // Recortar os extremos arredondados garante um apoio reto em O, S e U.
        const box=bounds(letter.toPolygons()),trim=box.y+box.h;
        const floor=cs([[[-100,trim-2],[100,trim-2],[100,trim+6],[-100,trim+6]]]);
-       const clipped=hold(letter.subtract(floor));
+       // Uma serifa ou cauda que só se une no pé pode se soltar ao nivelar.
+       const clipped=join(hold(letter.subtract(floor)),hold,cs);
        const resized=hold(hold(clipped.scale([1,180/(box.h-2)])).translate([0,1]));
        return [resized.toPolygons()];
      }

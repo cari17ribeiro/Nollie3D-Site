@@ -8,7 +8,7 @@
 <meta name="description" content="Monte um letreiro com a inicial, o nome e os primeiros detalhes do bebê. Escolha suas cores, mova os enfeites e veja o orçamento.">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="geradores/painel.css?v=letra1">
-<link rel="stylesheet" href="geradores/letreiro.css?v=letra2">
+<link rel="stylesheet" href="geradores/letreiro.css?v=fontes1">
 <script defer src="cores-nollie.js?v=estoque2"></script>
 <script defer src="geradores/painel.js?v=letra1"></script>
 <script defer src="geradores/preview-160.js"></script>
@@ -16,8 +16,10 @@
 <script defer src="geradores/zip.js"></script>
 <script defer src="geradores/projeto-3mf.js?v=letra2"></script>
 <script defer src="geradores/letreiro-3mf.js?v=letra2"></script>
-<script defer src="geradores/letra-modelo.js?v=letra2"></script>
-<script defer src="geradores/letreiro.js?v=letra2"></script>
+<script defer src="geradores/fontes-letreiro.js?v=fontes1"></script>
+<script defer src="geradores/escolher-fonte.js?v=fontes1"></script>
+<script defer src="geradores/letra-modelo.js?v=fontes1"></script>
+<script defer src="geradores/letreiro.js?v=fontes1"></script>
 </head>
 <body id="letreiro">
 <header class="top-nav nollie-header">
@@ -98,10 +100,16 @@
       <button data-finish="flat" aria-pressed="false"><svg viewBox="0 0 48 32"><path fill="#e6aa61" d="M4 13v5l20 11 20-11v-5"/><path fill="#fff6df" d="M4 13 24 3l20 10-20 11Z"/><path fill="#fa8861" d="M24 11C17 6 11 12 17 15l7 4 7-4C37 12 31 6 24 11Z"/></svg>Lisos</button>
      </div>
     </div>
-    <h2>Fonte da inicial</h2>
-    <div class="styles initials"><button data-basefont="Slab">Clássica</button><button data-basefont="Fredoka">Redonda</button><button data-basefont="Nunito">Moderna</button></div>
-    <h2>Fonte do nome</h2>
-    <div class="styles names"><button data-font="Pacifico">Cursiva</button><button data-font="Fredoka">Redonda</button><button data-font="Nunito">Moderna</button><button data-font="Slab">Clássica</button></div>
+    <div id="textStyles">
+     <button id="baseFonts" class="fontChoice" aria-controls="typeGallery">
+      <span class="fontHeading">Fonte da inicial</span><span class="fontCount"></span>
+      <span class="fontSample" aria-hidden="true"></span><span class="fontLabel"></span>
+     </button>
+     <button id="nameFonts" class="fontChoice" aria-controls="typeGallery">
+      <span class="fontHeading">Fonte do nome</span><span class="fontCount"></span>
+      <span class="fontSample" aria-hidden="true"></span><span class="fontLabel"></span>
+     </button>
+    </div>
     <div id="themes" hidden><h2>Combinações de cores</h2><div class="styles"></div></div>
     <div id="palette"></div><p id="stock" class="hint"></p>
     <button class="next" data-go="place">Organizar detalhes <span aria-hidden="true">→</span></button>
@@ -132,6 +140,20 @@
     </details>
    </section>
   </div>
+  <section id="typeGallery" aria-labelledby="typeTitle" hidden>
+   <div class="typeHead">
+    <button id="backToDesign" aria-label="Voltar ao estilo"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    <h2 id="typeTitle">Fonte do nome</h2>
+    <button id="applyType">Pronto</button>
+   </div>
+   <div class="typeTools">
+    <label class="typeSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" id="fontSearch" placeholder="Buscar fonte" autocomplete="off" aria-label="Buscar fonte"></label>
+    <select id="typeCategory" aria-label="Estilo da fonte"></select>
+    <button id="onlyFavorites" title="Favoritas" aria-label="Mostrar favoritas" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.6C-2 6.4 6.3-.8 12 5.9 17.7-.8 26 6.4 20.4 12.6Z"/></svg></button>
+   </div>
+   <div class="typeInfo"><span id="typeCurrent"></span><span id="typeResults" role="status"></span></div>
+   <div id="typeList"></div>
+  </section>
  </aside>
 </main>
 <footer>

@@ -39,9 +39,21 @@ for (const page of ['index.html','personalizar.html','bolinha-de-natal.html','gr
 for (const [,font] of read('geradores/letreiro.css').matchAll(/url\((fontes\/[^)]+)\)/g)) {
     assert(statSync(resolve(root, 'geradores',font)).size > 0);
 }
-assert((letreiro.match(/data-font=/g)||[]).length >= 4);
-assert((letreiro.match(/data-basefont=/g)||[]).length >= 3);
 const modelContext = {window:{},document:{createElement:()=>({getContext(){}})}};
+new Script(read('geradores/fontes-letreiro.js')).runInNewContext(modelContext);
+const library=modelContext.window.FontesLetreiro;
+assert(library.list.length>=100 && library.list.filter(f=>f.base).length>=60);
+assert.equal(library.byId.size,library.list.length);
+assert.equal(new Set(library.list.map(f=>f.name)).size,library.list.length);
+assert(letreiro.includes('id="baseFonts"')&&letreiro.includes('id="nameFonts"'));
+for(const {id,file,weight} of library.list){
+    assert.equal(library.typeface(id),weight+' 160px '+id);
+    if(!file)continue;
+    const path='geradores/fontes/letreiro/'+file;
+    assert.equal(readFileSync(resolve(root,path)).toString('ascii',0,4),'wOF2');
+    assert(/OPEN FONT LICENSE|APACHE LICENSE/i.test(read(path.replace('.woff2','-LICENSE.txt'))));
+}
+console.log('Catálogo, pesos, arquivos e licenças das fontes conferidos.');
 new Script(read('geradores/letra-modelo.js')).runInNewContext(modelContext);
 const letters = modelContext.window.LetreiroModelo({},{});
 const rect = (x,w,angle=0) => ({x,y:0,angle,size:1,dims:{w,h:10},layers:[[[[0,0],[w,0],[w,10],[0,10]]]]});
