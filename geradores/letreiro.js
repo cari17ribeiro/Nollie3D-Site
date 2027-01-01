@@ -5,14 +5,16 @@
  const T=window.NolliePreview, front=$('front'), c=front.getContext('2d'),stage=$('stage');
  const fmt=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:1});
  const clamp=(x,l,h)=>Math.min(h,Math.max(l,x)),rad=Math.PI/180;
- const slots={letter:'Inicial',name:'Nome',paper:'Fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números'};
+ const slots={letter:'Inicial',name:'Nome',paper:'Fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números',stand:'Base de apoio'};
  const typeLibrary=window.FontesLetreiro;
  const styles=Object.fromEntries(typeLibrary.list.map(f=>[f.id,f.name]));
  let basefont='Slab',art=null,uploadId=0,reading=false,onlyName=false;
  const artHint=$('artStatus').textContent;
- const defaults={letter:'#2e0daf',name:'#ffffff',paper:'#ffffff',accent:'#c9972f',ink:'#171717'};
+ const defaults={letter:'#2e0daf',name:'#ffffff',paper:'#ffffff',accent:'#c9972f',ink:'#171717',stand:'#c9972f'};
  let flat=false,tight=false,plate=null;
- const assembly=()=>({flat,tight:tight&&!onlyName,clearance:Number($('gap').value)});
+ const assembly=()=>({flat,tight:tight&&!onlyName,clearance:Number($('gap').value),
+   stand:$('stand').checked,standGap:Number($('standGap').value)});
+ const standInfo=foot=>'Base separada de '+num(foot.height)+' mm, lingueta de '+num(foot.insert)+' mm e folga de '+foot.gap.toFixed(2).replace('.',',')+' mm por lado.';
  const fitInfo=()=>assembly().tight?'Rebaixo de 1,8 mm e folga de '+built.gap.toFixed(2).replace('.',',')+' mm por lado. Teste a amostra antes de fazer a inicial.':'Rebaixo de 0,8 mm para colagem.';
  const colors={...defaults};
  let inventory=[],live=false,ready=false,busy=true,valid=false,dirty=false;
@@ -68,19 +70,31 @@
    const layers=[...(!onlyName?[colors.letter]:[]),colors.name,...(plate?.channels.map(c=>c.cor)||[])];
    const changes=layers.filter((a,i)=>i&&a!==layers[i-1]).length;
    // Mesmo piso dos geradores da Nollie. Enfeites finos têm uma reserva de tempo própria.
-   const grams=1.24*(body+labels)+5*changes;
+   const foot=built.stand;
+   // A base ocupa uma mesa própria. Inclua as paredes da fenda e as
+   // superfícies sólidas no consumo, além do tempo de preparar essa mesa.
+   const standBody=foot?Math.min(cm3('stand'),cm3('stand')*.30+
+     2*1.35*((foot.width+foot.depth)*6.8+(foot.tabRight-foot.tabLeft+foot.thickness)*foot.recess)/1000):0;
+   const standGrams=foot?1.24*standBody+1:0;
+   // Bases de 17,7 e 21 cm no Orca levaram 88 e 84 minutos para 32 e 30 g.
+   const standHours=foot?standBody/15+.1:0;
+   const grams=1.24*(body+labels)+5*changes+standGrams;
    // A 0,12 mm, os testes no Orca com 5 e 6 enfeites levaram 3h56 e 4h22,
    // respectivamente. A torre já está considerada no tempo dessas placas.
    const badgeHours=Math.max(labels/2.5,ornaments.length*.55);
-   const hours=body/10+badgeHours+.15*changes;
-   const unit=Math.ceil(100*Math.max(10,3*(grams*.1+hours*(.095*.9146+.50))))/100;
+   const hours=body/10+badgeHours+.15*changes+standHours;
+   const cost=(g,h)=>3*(g*.1+h*(.095*.9146+.50));
+   const unit=Math.ceil(100*Math.max(10+cost(standGrams,standHours),cost(grams,hours)))/100;
    const qty=$('qty').valueAsNumber, total=unit*qty+6;
    const dim=kit.bounds(parts.flatMap(kit.plan));
-   const size=num(dim.w*height/1800)+' × '+num(dim.h*height/1800)+' cm';
+   const k=height/180;
+   const width=foot?Math.max((dim.x+dim.w)*k,foot.cx+foot.width/2)-Math.min(dim.x*k,foot.cx-foot.width/2):dim.w*k;
+   const size=[width,dim.h*k+(foot?.height||0),...(foot?[foot.depth]:[])].map(mm=>num(mm/10)).join(' × ')+' cm';
    quote={unit,total,qty,size};
-   $('dimensions').textContent='Medidas aproximadas de '+size+' (largura × altura).';
+   $('dimensions').textContent=foot?'Com a base, cerca de '+size+' (largura × altura × profundidade).':'Medidas aproximadas de '+size+' (largura × altura).';
    $('pricing').textContent=$('qty').validity.valid&&Number.isInteger(qty)?'Primeiro letreiro por '+fmt(unit+6)+'. Cada cópia por '+fmt(unit)+'. Frete à parte.':'Escolha de 1 a 100 unidades.';
    $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm com bico de 0,4 mm.':'Bico de 0,4 mm para o nome e a inicial. Inicial de 10 mm com 15% de preenchimento e 3 paredes. '+fitInfo())+(plate?' Enfeites com bico de 0,2 mm. '+(flat?'Desenho na primeira camada.':'Cores por altura.'):'');
+   if(foot)$('technical').textContent+=' '+standInfo(foot)+' O ZIP inclui uma amostra para testar o encaixe.';
    enable();
  }
  function palette(){
@@ -93,7 +107,7 @@
      ['Mel','b3a17a','171717','ffffff','c9972f','171717'],
      ['Cereja','e34747','ffffff','ffffff','e34747','171717']
    ]){
-     const values=[initial,name,back,detail,ink].map(s=>'#'+s);
+     const values=[initial,name,back,detail,ink,detail].map(s=>'#'+s);
      if(!values.every(c=>inventory.some(v=>v.cor.toLowerCase()===c)))continue;
      const b=document.createElement('button');b.textContent=title;
      const sw=document.createElement('span');
@@ -108,17 +122,19 @@
      themes.append(b);
    }
    $('themes').hidden=onlyName||!themes.childElementCount;
-   for(const [slot,title]of Object.entries(slots)){
-     if(onlyName&&slot!=='name'||slot==='paper'&&!badges)continue;
+   for(const [slot,caption]of Object.entries(slots)){
+     if(slot==='stand'&&!$('stand').checked)continue;
+     if(onlyName&&slot!=='name'&&slot!=='stand'||slot==='paper'&&!badges)continue;
+     const title=onlyName&&slot==='name'?'Cor do nome':caption;
      if((slot==='accent'||slot==='ink')&&!parts.some(p=>p.layers[slot==='ink'?2:1]?.length))continue;
      const div=document.createElement('div');div.className='swatches';
-     const name=document.createElement('div');name.className='tone';name.textContent=onlyName?'Cor do nome':title;
+     const name=document.createElement('div');name.className='tone';name.textContent=title;
      const v=document.createElement('span');v.textContent=label(slot);name.append(v);div.append(name);
      const chips=document.createElement('div');chips.className='chips';
      for(const {cor,nome}of inventory){
        const btn=document.createElement('button');
        btn.type='button';btn.style.setProperty('--tint',cor);btn.title=nome;
-       btn.setAttribute('aria-label',(onlyName?'Cor do nome':title)+' · '+nome);btn.setAttribute('aria-pressed',colors[slot]===cor);
+       btn.setAttribute('aria-label',title+' · '+nome);btn.setAttribute('aria-pressed',colors[slot]===cor);
        btn.onclick=()=>{
          colors[slot]=cor;v.textContent=nome;
          for(const x of chips.children)x.setAttribute('aria-pressed',x===btn);
@@ -156,8 +172,10 @@
    if(!exporting)$('handles').hidden=true;
    if(!parts.length)return;
    const box=kit.bounds(parts.flatMap(kit.plan));
-   const span=Math.max(203,2*Math.max(-box.x,box.x+box.w)+10);
-   const ratio=Math.min(w/span,h/Math.max(208,2*Math.max(-box.y,box.y+box.h)+12));
+   const foot=$('stand').checked?kit.support(parts,height):null,k=height/180;
+   const span=Math.max(203,2*Math.max(-box.x,box.x+box.w,foot?(Math.abs(foot.cx)+foot.width/2)/k:0)+10);
+   const below=foot?(foot.bottom+foot.height+6)/k:box.y+box.h;
+   const ratio=Math.min(w/span,h/Math.max(208,2*Math.max(-box.y,below)+12));
    const s=exporting?ratio:drag?ui.s:ratio*zoom;
    if(!exporting)Object.assign(ui,{x:w/2,y:h/2,s});
    if(exporting){ctx.fillStyle='#f6e8c9';ctx.fillRect(0,0,w,h)}
@@ -172,6 +190,21 @@
      ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.fillStyle='rgba(25,12,19,.26)';ctx.fill(poly,'evenodd');ctx.restore();
      ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.lineWidth=.2;ctx.strokeStyle='#ffffff55';ctx.stroke(poly);ctx.restore();
    };
+   if(foot){
+     ctx.save();ctx.scale(1/k,1/k);
+     const {width,depth,bottom,cx,x0,x1,top}=foot;
+     const side=new Path2D(),face=new Path2D(),lip=depth*.18,left=cx-width/2;
+     side.roundRect(left,bottom-lip/2,width,foot.height+lip,lip/2);
+     face.roundRect(left,bottom-lip/2,width,lip,lip/2);
+     ctx.shadowColor='#4c2a1740';ctx.shadowBlur=6*s*dpr;ctx.shadowOffsetY=4*s*dpr;
+     ctx.fillStyle=colors.stand;ctx.fill(side);ctx.shadowColor='transparent';
+     ctx.fillStyle='#1f101945';ctx.fill(side);
+     ctx.fillStyle=colors.stand;ctx.fill(face);
+     ctx.lineWidth=.45;ctx.strokeStyle='#ffffff77';ctx.stroke(face);
+     ctx.fillStyle=onlyName?colors.name:colors.letter;
+     ctx.fillRect(x0,top,x1-x0,bottom-top);
+     ctx.restore();
+   }
    for(const p of parts){
      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
      const isBase=p.id==='base';
@@ -219,7 +252,7 @@
    camera.updateProjectionMatrix();renderer.setSize(w,h,false);
    for(const m of built){
      const mat=m.level.map(k=>new T.MeshStandardMaterial({color:colors[k],roughness:.73,flatShading:true}));
-     const mesh=new T.Mesh(m.geo,mat);mesh.position.set(m.x,m.y,m.z);mesh.rotation.z=m.angle;
+     const mesh=new T.Mesh(m.geo,mat);mesh.position.set(m.x,m.y,m.z);mesh.rotation.z=m.angle;mesh.rotation.x=m.rotateX||0;
      scene.add(mesh);meshes.push(mesh);
    }
    controls.update();renderer.render(scene,camera);
@@ -264,6 +297,10 @@
  }
  function finish(){
    clearTimeout(timer);busy=false;release();
+   const suggest=parts.length&&!$('stand').checked&&kit.support(parts,height).recommended;
+   $('standHint').classList.toggle('suggest',!!suggest);
+   $('standHint').textContent=$('stand').checked?'Encaixa por baixo. Escolha a cor em Estilo.':
+     suggest?'Recomendada para este formato ficar em pé.':'Para deixar o letreiro em pé na mesa.';
    try{
      const message=dataError(read())||(!parts.length?'Revise os dados.':kit.validate(parts,height));
      alertUser(message);
@@ -369,11 +406,13 @@
    if(!window.confirm('Voltar ao exemplo da Elisa e descartar suas alterações?'))return;
    for(const el of all('#birth input,#qty')){el.value=el.defaultValue;el.checked=el.defaultChecked}
    $('letter').value='';height=180;font='Pacifico';basefont='Slab';zoom=1;clearArt();onlyName=false;
-   flat=false;tight=false;$('gap').value='0.06';
+   flat=false;tight=false;$('gap').value='0.06';$('standGap').value='0.15';
    for(const [key,hex]of Object.entries(defaults))if(inventory.some(v=>v.cor===hex))colors[key]=hex;
    switches();view(false);page('birth');refresh(true);
  };
  function switches(){
+   $('standSize').checked=$('stand').checked;
+   $('standFit').hidden=!$('stand').checked;
    document.body.classList.toggle('onlyName',onlyName);
    document.querySelector('#size h2').textContent=onlyName?'Maior lado do nome':'Tamanho da inicial';
    document.querySelector('#design [data-go=size]').hidden=!onlyName;
@@ -395,6 +434,11 @@
  all('[data-finish]').forEach(b=>b.onclick=()=>{flat=b.dataset.finish==='flat';updateBuild()});
  all('[data-mount]').forEach(b=>b.onclick=()=>{tight=b.dataset.mount==='tight';updateBuild()});
  $('gap').onchange=updateBuild;
+ $('standGap').onchange=updateBuild;
+ for(const el of [$('stand'),$('standSize')])el.onchange=()=>{
+   $('stand').checked=el.checked;
+   palette();updateBuild();
+ };
  all('[data-model]').forEach(b=>b.onclick=()=>{
    onlyName=b.dataset.model==='name';zoom=1;switches();view(false);refresh(true);
  });
@@ -519,7 +563,8 @@
  };
  function description(){
    const v=read();
-   if(onlyName)return ['Letreiro só com o nome · '+v.name,'Fonte '+styles[font]+' · '+byId('name').lines.join(' / '),'Cor '+label('name'),'Medida total aproximada '+quote.size].join('\n');
+   if(onlyName)return ['Letreiro só com o nome · '+v.name,'Fonte '+styles[font]+' · '+byId('name').lines.join(' / '),'Cor '+label('name'),
+     built.stand?'Base de apoio · '+label('stand'):'','Medida total aproximada '+quote.size].filter(Boolean).join('\n');
    return ['Letreiro de nascimento · '+v.name,'Inicial '+v.base+' · '+num(height/10)+' cm · '+styles[basefont],
      'Nome · '+styles[font]+' · '+byId('name').lines.join(' / '),art?'Enfeite com imagem personalizada':'',
      plate?(flat?'Enfeites lisos':'Enfeites em relevo'):'',tight?'Encaixe justo':'Montagem com cola',
@@ -552,7 +597,7 @@
        const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();geo.dispose();
        files.push({name:name+'.stl',data:new Uint8Array(bytes.buffer)});
      }
-     const names={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho'};
+     const names={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho',stand:'09-base-de-apoio'};
      for(const p of built){
        addSTL(names[p.id],p.stl);
        if(p.level.length===1){
@@ -561,12 +606,15 @@
        }
      }
      if(assembly().tight)addSTL('teste-encaixe',kit.sample(built.gap));
+     if(built.stand)addSTL('teste-base-de-apoio',kit.standSample(built.stand));
      if(plate)files.push({name:'enfeites.3mf',data:plate.exportFile(label)});
      files.push({name:'montagem.png',data:previewPNG()});
      files.push({name:'leia-me.txt',data:[description(),'','Use as medidas em mm, sem redimensionar. Siga a imagem para a montagem.',
        onlyName?'Nome de 4 mm.':'Inicial de 10 mm e nome de 4 mm. '+fitInfo(),
        assembly().tight?'Não force as peças. Se necessário, ajuste a folga em Medidas > Informações técnicas. A fixação pode precisar de cola.':'',
        'Abra cada 3MF como projeto separado no OrcaSlicer. Use o STL ou o 3MF da mesma peça, sem duplicar.',
+       built.stand?standInfo(built.stand)+' Antes de imprimir, confira as duas partes de teste-base-de-apoio.stl. Ajuste em Medidas > Informações técnicas e baixe de novo se necessário.':'',
+       built.stand?'Imprima 09-base-de-apoio separadamente, com a fenda para cima e bico de 0,4 mm. Encaixe a lingueta '+(onlyName?'do nome':'da inicial')+' na fenda até os ombros apoiarem. Se ficar fora do centro, gire a base meia volta. Não force. Se houver folga, fixe com cola apropriada.':'',
        'Perfil de referência da Ender-3 V3 SE com PLA. Nome e inicial com o verso na mesa, bico de 0,4 mm, camadas de 0,2 mm, 15% de preenchimento, 3 paredes e 3 camadas de topo e fundo.',
        plate?'Para cores nos enfeites, abra enfeites.3mf como projeto no OrcaSlicer. Os STLs individuais são alternativas de uma cor.':'',
        plate?'Enfeites com bico de 0,2 mm e camadas de 0,12 mm. Confira o perfil e o suporte a M600 antes de fatiar.':'',

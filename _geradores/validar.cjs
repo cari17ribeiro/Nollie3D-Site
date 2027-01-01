@@ -139,7 +139,46 @@ function validarLetreiro(kernel){
         assert.equal(repeated.channels.length,flat?2:3);
         for(const item of built)item.geo.dispose();
     }
-    console.log('Encaixe, acabamento e placas do letreiro conferidos.');
+    // Inclua um pé fora do centro e um nome com escala e origem próprias.
+    const hook=piece('name',9,1);
+    hook.y=-5;hook.size=1.4;
+    hook.layers[0]=[[[-50,-20],[50,-20],[50,-10],[-40,-10],[-40,20],[-50,20]]];
+    for(const model of [parts,[hook]]){
+        const solo=model[0].id==='name';
+        const plain=kit.manufacture(model,200);
+        assert(!plain.stand&&!plain.some(p=>p.id==='stand'));
+        const before=plain.find(p=>p.id===model[0].id).volume;
+        for(const item of plain)item.geo.dispose();
+        for(const standGap of [.08,.15,.22]){
+            const built=kit.manufacture(model,200,{stand:true,standGap,tight:true});
+            const foot=built.stand,stand=built.find(p=>p.id==='stand');
+            const body=built.find(p=>p.id===model[0].id);
+            assert(body.volume>before);
+            assert.equal(foot.thickness,solo?4:7);
+            assert.equal(foot.gap,standGap);
+            if(solo)assert(foot.recommended&&foot.tabRight<foot.cx);
+            assert(foot.recess>foot.insert&&foot.recess<foot.height);
+            assert(Math.abs(body.geo.boundingBox.min.y+body.y+foot.bottom+foot.insert)<.001);
+            assert.equal(stand.rotateX,-Math.PI/2);
+            assert.equal(stand.geo.boundingBox.min.z,0);
+            assert.equal(stand.geo.boundingBox.max.z,foot.height);
+            assert(Math.abs(stand.y+foot.height+foot.bottom)<.001);
+            const pts=stand.stl.positions,slot=[];
+            for(let j=0;j<pts.length;j+=3){
+                if(Math.abs(pts[j+2]-(foot.height-foot.recess))<.001)slot.push([pts[j]+stand.x,pts[j+1]]);
+            }
+            const box=kit.bounds([slot]);
+            assert(Math.abs(box.x-foot.tabLeft+standGap)<.001);
+            assert(Math.abs(box.x+box.w-foot.tabRight-standGap)<.001);
+            assert(Math.abs(box.h-foot.thickness-2*standGap)<.001);
+            assert(kit.standSample(foot).indices.length>0);
+            const single=profile(env.placaUnicaLetreiro(stand,'#c9972f','Dourado'));
+            assert.equal(single.filament_colour[0],'#C9972F');
+            assert.equal(single.nozzle_diameter[0],'0.4');
+            for(const item of built)item.geo.dispose();
+        }
+    }
+    console.log('Encaixe, base de apoio, acabamento e placas do letreiro conferidos.');
 }
 
 // Exercita a geometria real com um desenho monocromático em duas partes.

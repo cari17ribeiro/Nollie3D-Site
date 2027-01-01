@@ -1,6 +1,6 @@
 // Nome e inicial ocupam uma mesa cada um, com bico de 0,4 mm.
 window.placaUnicaLetreiro = function(piece, cor, nome){
- const title=piece.id==='base'?'Inicial':'Nome';
+ const title=piece.id==='base'?'Inicial':piece.id==='stand'?'Base de apoio':'Nome';
  return window.makeColorFile({parts:[piece.stl],colors:[{cor,nome:title+' - '+nome}],
    single:true,title,step:.2,nozzle:.4},true,true);
 };

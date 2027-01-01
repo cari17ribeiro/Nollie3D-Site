@@ -3,7 +3,7 @@
 window.LetreiroModelo = (K,T) => {
  'use strict';
  const cache=new Map(), {CrossSection:CS}=K, rad=Math.PI/180;
- const titles={base:'Inicial',name:'Nome',date:'Data',time:'Horário',length:'Régua',weight:'Peso',feet:'Pezinhos',art:'Meu desenho'};
+ const titles={base:'Inicial',name:'Nome',date:'Data',time:'Horário',length:'Régua',weight:'Peso',feet:'Pezinhos',art:'Meu desenho',stand:'Base de apoio'};
  const limit=210; // Mesa de 220 mm, com 5 mm de margem de cada lado.
  const typeface=window.FontesLetreiro?.typeface||(font=>(font==='Nunito'?'800 ':'')+'160px '+font);
  const canv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
@@ -370,8 +370,42 @@ window.LetreiroModelo = (K,T) => {
    for(const k of edges)if(!edges.has((k%points.size)*points.size+Math.floor(k/points.size)))return false;
    return true;
  }
- function manufacture(parts,height,{flat=false,tight=false,clearance=.06}={}){
+ // Medidas da montagem em mm, com Y para baixo como na vista frontal.
+ // O pé de um J ou a cauda de um nome podem estar longe do centro da peça.
+ function support(parts,height,gap=.15){
+   const k=height/180,solo=parts[0].id==='name',rings=plan(parts[0]);
+   const d=bounds(rings),all=solo?d:bounds(parts.flatMap(plan));
+   const bottom=(all.y+all.h)*k,foot=(d.y+d.h)*k;
+   const left=d.x*k,right=(d.x+d.w)*k,center=(left+right)/2;
+   const width=Math.min(limit,Math.max(60,Math.ceil((right-left)+14)));
+   const cx=Math.max((all.x+all.w)*k-limit+width/2,Math.min(center,all.x*k+limit-width/2));
+   // Meça o contato junto à mesa e a faixa onde os ombros da lingueta
+   // se unem ao contorno. Inclua interseções de arestas longas com a faixa.
+   const contact=[],band=[],rise=2,scans=[[foot-.1,contact],[foot-rise,band]];
+   for(const ring of rings){
+     let [u,v]=ring.at(-1);
+     for(const [x,y]of ring){
+       if(y*k>=foot-rise)band.push(x*k);
+       for(const [h,list]of scans){
+         if((v*k>h)!==(y*k>h))list.push(u*k+(x-u)*(h-v*k)/(y-v));
+       }
+       u=x;v=y;
+     }
+   }
+   contact.sort((a,b)=>a-b);
+   let touch=0;
+   for(let i=1;i<contact.length;i+=2)touch+=contact[i]-contact[i-1];
+   const recommended=solo||touch<(right-left)*.25||contact[0]>center-10||contact.at(-1)<center+10;
+   const a=Math.min(...band),b=Math.max(...band),span=Math.max(34,b-a+2);
+   const axis=Math.max(cx-width/2+span/2,Math.min((a+b)/2,cx+width/2-span/2));
+   const x0=axis-span/2,x1=axis+span/2;
+   return {recommended,cx,width,depth:Math.ceil(Math.max(36,d.h*k*.30,d.w*k*.2)),
+     bottom,top:foot-rise,x0,x1,tabLeft:x0+3,tabRight:x1-3,thickness:solo?4:7,
+     height:8,insert:5.4,recess:5.8,gap};
+ }
+ function manufacture(parts,height,{flat=false,tight=false,clearance=.06,stand=false,standGap=.15}={}){
    const k=height/180;
+   const foot=stand?support(parts,height,standGap):null;
    const depth=tight?1.8:.8;
    return scoped((hold,cs)=>{
      const section=(loops,f)=>cs(loops.map(path=>path.map(([x,y])=>[x*f,-y*f])));
@@ -418,13 +452,39 @@ window.LetreiroModelo = (K,T) => {
        return true;
      }
      const fail=p=>{throw Error('Ajuste a posição ou o tamanho de '+titles[p.id].toLowerCase()+' e tente novamente.')};
-     if(parts[0].id==='name'){
-       const p=parts[0];
-       if(!finish(p,block(section(p.layers[0],p.size*k),4),['name']))fail(p);
-       built[0].z=0;
+     function withTab(body){
+       if(!foot)return body;
+       const {x0,x1,top,bottom,tabLeft:l,tabRight:r,insert,thickness}=foot;
+       const tab=[[x0,top],[x1,top],[x1,bottom],[r,bottom],[r,bottom+insert],
+         [l,bottom+insert],[l,bottom],[x0,bottom]];
+       // A extensão parte do verso e fica aquém dos rebaixos da inicial.
+       const local=tab.map(([x,y])=>[x-parts[0].x*k,parts[0].y*k-y]);
+       return merge(body,block(cs([local]),thickness));
+     }
+     function complete(){
+       if(!foot)return built;
+       const {width,depth,cx,bottom,thickness,tabLeft,tabRight,height:h,recess,gap}=foot;
+       const rect=(l,r,b,t)=>cs([[[l,b],[r,b],[r,t],[l,t]]]);
+       const w=width/2-7,d=depth/2-7;
+       const outer=hold(rect(-w,w,-d,d).offset(7,'Round',2,64));
+       const half=thickness/2+gap;
+       const slot=rect(tabLeft-cx-gap,tabRight-cx+gap,-half,half);
+       const solid=hold(block(outer,h).subtract(block(slot,recess+.2,h-recess)));
+       const p={id:'stand',x:0,y:0,angle:0};
+       if(!finish(p,solid,['stand']))fail(p);
+       // No arquivo a base já está deitada, com a fenda para cima.
+       // Somente a prévia gira essa peça para montar o conjunto.
+       Object.assign(built.at(-1),{x:cx,y:-bottom-h,z:thickness/2,rotateX:-Math.PI/2});
+       built.stand=foot;
        return built;
      }
-     const initial=block(section(parts[0].layers[0],k),10);
+     if(parts[0].id==='name'){
+       const p=parts[0];
+       if(!finish(p,withTab(block(section(p.layers[0],p.size*k),4)),['name']))fail(p);
+       built[0].z=0;
+       return complete();
+     }
+     const initial=withTab(block(section(parts[0].layers[0],k),10));
      for(const p of parts.slice(1)){
        const [bottom,mid,top]=p.layers.map(l=>l.length?section(l,p.size*k):null);
        if(!mid){if(!finish(p,block(bottom,4),['name']))fail(p);continue}
@@ -454,9 +514,22 @@ window.LetreiroModelo = (K,T) => {
          const pocket=gap?hold(cut.offset(gap,'Round',2,20)):cut;
          body=hold(body.subtract(block(pocket,depth+.2,10-depth)));
        }
-       if(finish(parts[0],body,['letter'])){built.gap=gap;return built}
+       if(finish(parts[0],body,['letter'])){built.gap=gap;return complete()}
      }
      fail(parts[0]);
+   });
+ }
+ // Amostra curta. A lingueta fica deitada como no nome e a fenda abre para cima.
+ function standSample({gap,insert,recess,thickness,height}){
+   return scoped((hold,cs)=>{
+     const plate=hold(cs([[[-24,-7],[-2,-7],[-2,7],[-24,7]]]).extrude(height));
+     const half=thickness/2+gap;
+     const slot=cs([[[-20-gap,-half],[-6+gap,-half],[-6+gap,half],[-20-gap,half]]]);
+     const cut=hold(hold(slot.extrude(recess+.2)).translate([0,0,height-recess]));
+     const tab=cs([[[3,8],[3,0],[6,0],[6,-insert],[20,-insert],[20,0],[23,0],[23,8]]]);
+     const mesh=hold(hold(plate.subtract(cut)).add(hold(tab.extrude(thickness)))).getMesh();
+     if(!closed(mesh))throw Error('Confira o encaixe da base.');
+     return {positions:mesh.vertProperties.slice(),indices:mesh.triVerts.slice()};
    });
  }
  function sample(gap){
@@ -470,5 +543,5 @@ window.LetreiroModelo = (K,T) => {
      return {positions:m.vertProperties.slice(),indices:m.triVerts.slice()};
    });
  }
- return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample};
+ return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample,support,standSample};
 };

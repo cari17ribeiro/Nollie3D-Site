@@ -8,18 +8,18 @@
 <meta name="description" content="Monte um letreiro com a inicial, o nome e os primeiros detalhes do bebê. Escolha suas cores, mova os enfeites e veja o orçamento.">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="geradores/painel.css?v=letra1">
-<link rel="stylesheet" href="geradores/letreiro.css?v=fontes1">
+<link rel="stylesheet" href="geradores/letreiro.css?v=apoio1">
 <script defer src="cores-nollie.js?v=estoque2"></script>
 <script defer src="geradores/painel.js?v=letra1"></script>
 <script defer src="geradores/preview-160.js"></script>
 <script defer src="geradores/manifold-3.3.2.js"></script>
 <script defer src="geradores/zip.js"></script>
 <script defer src="geradores/projeto-3mf.js?v=letra2"></script>
-<script defer src="geradores/letreiro-3mf.js?v=letra2"></script>
+<script defer src="geradores/letreiro-3mf.js?v=apoio1"></script>
 <script defer src="geradores/fontes-letreiro.js?v=fontes1"></script>
 <script defer src="geradores/escolher-fonte.js?v=fontes1"></script>
-<script defer src="geradores/letra-modelo.js?v=fontes1"></script>
-<script defer src="geradores/letreiro.js?v=fontes1"></script>
+<script defer src="geradores/letra-modelo.js?v=apoio1"></script>
+<script defer src="geradores/letreiro.js?v=apoio1"></script>
 </head>
 <body id="letreiro">
 <header class="top-nav nollie-header">
@@ -73,6 +73,10 @@
      <label>Inicial<select id="letter" aria-label="Inicial"></select></label>
     </div>
     <p class="hint" id="nameFit"></p>
+    <div id="standOption">
+     <label class="toggle"><svg viewBox="0 0 42 30" aria-hidden="true"><rect x="2" y="20" width="38" height="8" rx="3" fill="#eaa244"/><path d="M3 23h36" stroke-width="1"/><path d="M10 20 17 2h8l7 18h-6l-1.2-3.7h-7.6L16 20zM19 12h4l-2-6z" fill-rule="evenodd" fill="#61c6b2"/></svg>Base de apoio<input id="stand" type="checkbox" role="switch" aria-describedby="standHint"></label>
+     <p id="standHint" class="hint" aria-live="polite">Para deixar o letreiro em pé na mesa.</p>
+    </div>
     <div id="decorations">
     <div class="subheading"><h2>Detalhes do nascimento</h2><button id="empty" class="minor">Limpar</button></div>
     <div class="row">
@@ -127,6 +131,7 @@
     <h2>Tamanho da inicial</h2>
     <div class="styles" id="heights"><button data-height="150">15 cm</button><button data-height="180" aria-pressed="true">18 cm</button><button data-height="200">20 cm</button></div>
     <p id="dimensions"></p>
+    <label class="toggle standSize">Base de apoio<input id="standSize" type="checkbox" role="switch" aria-describedby="dimensions"></label>
     <div id="mount">
      <h2>Montagem</h2>
      <div class="styles"><button data-mount="glue" aria-pressed="true">Para colar</button><button data-mount="tight" aria-pressed="false">Encaixe justo</button></div>
@@ -135,6 +140,7 @@
     <label>Quantidade<input type="number" min="1" max="100" value="1" step="1" inputmode="numeric" id="qty"></label>
     <p id="pricing"></p>
     <details><summary>Informações técnicas</summary>
+     <label id="standFit" hidden>Folga da base por lado<select id="standGap"><option value="0.08">0,08 mm · Justa</option><option value="0.15" selected>0,15 mm · Padrão</option><option value="0.22">0,22 mm · Ampla</option></select></label>
      <label id="fit" hidden>Folga por lado<select id="gap"><option value="0">0 mm</option><option value="0.06" selected>0,06 mm</option><option value="0.12">0,12 mm</option></select></label>
      <p id="technical"></p><p>Área útil de 21 × 21 cm. O ZIP inclui projetos 3MF separados para a Ender-3 V3 SE, STLs, guia e prévia.</p>
     </details>
