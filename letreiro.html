@@ -9,18 +9,18 @@
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="geradores/painel.css?v=letra1">
 <link rel="preload" href="geradores/fontes/letreiro/vollkorn.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="geradores/letreiro.css?v=relevo2">
+<link rel="stylesheet" href="geradores/letreiro.css?v=cores3mf1">
 <script defer src="cores-nollie.js?v=estoque2"></script>
 <script defer src="geradores/painel.js?v=letra1"></script>
 <script defer src="geradores/preview-160.js"></script>
 <script defer src="geradores/manifold-3.3.2.js"></script>
 <script defer src="geradores/zip.js"></script>
-<script defer src="geradores/projeto-3mf.js?v=relevo2"></script>
-<script defer src="geradores/letreiro-3mf.js?v=relevo2"></script>
+<script defer src="geradores/projeto-3mf.js?v=cores3mf1"></script>
+<script defer src="geradores/letreiro-3mf.js?v=cores3mf1"></script>
 <script defer src="geradores/fontes-letreiro.js?v=relevo2"></script>
 <script defer src="geradores/escolher-fonte.js?v=fontes1"></script>
 <script defer src="geradores/letra-modelo.js?v=relevo2"></script>
-<script defer src="geradores/letreiro.js?v=relevo2"></script>
+<script defer src="geradores/letreiro.js?v=cores3mf1"></script>
 </head>
 <body id="letreiro">
 <header class="top-nav nollie-header">
@@ -173,6 +173,15 @@
  <button id="download" disabled><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Baixar<span> modelo</span></button>
  <button id="order" disabled>Encomendar <span aria-hidden="true">→</span></button>
 </footer>
+<dialog id="projects" aria-labelledby="projectTitle">
+ <form method="dialog"><button class="close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form>
+ <h2 id="projectTitle">Baixar projetos 3MF</h2>
+ <p>No OrcaSlicer, escolha <strong>Abrir como projeto</strong> para manter as cores e as pausas da Ender-3 V3 SE.</p>
+ <div id="projectList"></div>
+ <p id="projectTip"></p>
+ <button id="fullZip">Baixar pacote completo (.zip)</button>
+ <small>Inclui os projetos, a prévia, as instruções e os STL sem cores nem pausas.</small>
+</dialog>
 <dialog id="confirm">
  <form method="dialog"><button class="close" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form>
  <h2>Confira seu letreiro</h2>

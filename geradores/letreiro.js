@@ -181,6 +181,7 @@
      });
    }
    if($('confirm').open)$('confirm').close();
+   if($('projects').open&&previous!==Object.values(colors).join())$('projects').close();
    palette();if(ready){if(previous!==Object.values(colors).join())updateColors();else price()}
  }
  function path(p){
@@ -379,6 +380,7 @@
  }
  function invalidate(){
    clearTimeout(timer);valid=false;busy=true;enable();
+   if($('projects').open)$('projects').close();
    if($('confirm').open)$('confirm').close();
  }
  function reposition(){paint();invalidate();timer=setTimeout(finish,160)}
@@ -644,17 +646,80 @@
    paint(img.getContext('2d'),true);
    return Uint8Array.from(atob(img.toDataURL('image/png').split(',')[1]),s=>s.charCodeAt(0));
  }
- function download(data,type,ext){
+ function download(data,type,ext,suffix=''){
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([data],{type}));
-   link.download='Nollie-Letreiro-'+read().base+'.'+ext;
+   link.download='Nollie-Letreiro-'+read().base+suffix+'.'+ext;
    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
  }
  $('photo').onclick=()=>download(previewPNG(),'image/png','png');
+ const fileNames={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho',stand:'09-base-de-apoio'};
+ // Os botões e o ZIP usam os mesmos projetos. Cada placa mantém seu perfil.
+ function projects(){
+   const list=[];
+   function single(piece){
+     const key=piece.level[0];
+     list.push({id:fileNames[piece.id],title:slots[key],channels:[{key,cor:colors[key]}],nozzle:.4,pause:piece.pause,
+       generate:()=>window.placaUnicaLetreiro(piece,colors[key],label(key))});
+   }
+   if(!built.united){
+     for(const id of ['base','name']){
+       const piece=built.find(p=>p.id===id);
+       if(piece)single(piece);
+     }
+   }
+   if(plate){
+     const current=plate;
+     list.push({...current,id:built.united?'01-letreiro':'enfeites',
+       title:(built.united?'Letreiro':'Enfeites')+(current.faceDown?(built.united?' liso':' lisos'):' em relevo'),
+       generate:()=>current.exportFile(label)});
+   }
+   const stand=built.find(p=>p.id==='stand');
+   if(stand)single(stand);
+   return list;
+ }
+ function projectButton(project){
+   const {id,title,channels,nozzle,pause,faceDown}=project;
+   const btn=document.createElement('button');
+   btn.className='projectFile';btn.dataset.project=id;
+   const name=document.createElement('strong'),get=document.createElement('span');
+   name.textContent=title;get.className='getFile';get.textContent='↓ 3MF';
+   btn.setAttribute('aria-label','Baixar 3MF · '+title);
+   const row=document.createElement('span');row.className='projectColors';
+   for(const {cor,key} of channels){
+     const color=document.createElement('span');
+     color.style.setProperty('--tint',cor);color.textContent=label(key);row.append(color);
+   }
+   const details=document.createElement('small'),n=channels.length-1;
+   const change=n?n+(n===1?' troca':' trocas')+(faceDown?' na primeira camada':' por altura')+' (M600)':'';
+   const magnet=pause?'Pausa para ímãs em '+pause.toLocaleString('pt-BR')+' mm (M25)':'';
+   details.textContent=['Bico de '+num(nozzle)+' mm',change,magnet,!n&&!pause?'Sem pausas':''].filter(Boolean).join(' · ');
+   btn.append(name,get,row,details);
+   btn.onclick=()=>{
+     if($('download').disabled)return;
+     try{
+       const suffix=id+(channels.length>1?(faceDown?'-liso':'-relevo'):'')+(pause?'-imas':'');
+       download(project.generate(),'model/3mf','3mf','-'+suffix);
+     }catch(e){console.error(e);$('projects').close();alertUser('Falha ao gerar o 3MF. Tente novamente.')}
+   };
+   return btn;
+ }
+ $('download').onclick=()=>{
+   const list=projects();
+   $('projectList').replaceChildren(...list.map(projectButton));
+   $('projectTip').textContent=[
+     plate?.channels.length>1?'Na prévia, selecione Filamento para ver as cores.':'',
+     plate?.faceDown?'Gire a mesa para ver a frente por baixo.':'',
+     built.magnets?'Antes de colocar os ímãs, confira a orientação e faça o teste de pausa do pacote completo.':''
+   ].filter(Boolean).join(' ');
+   $('projectTip').hidden=!$('projectTip').textContent;
+   $('projects').showModal();
+   $('projects').scrollTop=0;
+ };
  function save(){
    if(!valid||busy||!built.length)return false;
    try{
-     const exporter=new T.STLExporter(),files=[];
+     const exporter=new T.STLExporter(),files=projects().map(p=>({name:p.id+'.3mf',data:p.generate()}));
      function addSTL(name,data,faceDown=0){
        const geo=new T.BufferGeometry();
        const positions=faceDown?data.positions.slice():data.positions;
@@ -667,17 +732,11 @@
        const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();geo.dispose();
        files.push({name:name+'.stl',data:new Uint8Array(bytes.buffer)});
      }
-     const names={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho',stand:'09-base-de-apoio'};
-     if(built.united)names.base='01-letreiro';
      for(const p of built){
-       addSTL(names[p.id],p.stl,p.level.length===1||built.relief?0:built.united?10:flat?3.6:0);
-       if(p.level.length===1&&!(built.united&&p.id==='base')){
-         const key=p.level[0];
-         files.push({name:names[p.id]+'.3mf',data:window.placaUnicaLetreiro(p,colors[key],label(key))});
-       }
+       const id=built.united&&p.id==='base'?'01-letreiro':fileNames[p.id];
+       addSTL(id,p.stl,p.level.length===1||built.relief?0:built.united?10:flat?3.6:0);
      }
      if(built.stand)addSTL('teste-base-de-apoio',kit.standSample(built.stand));
-     if(plate)files.push({name:built.united?'01-letreiro.3mf':'enfeites.3mf',data:plate.exportFile(label)});
      if(built.magnets)files.push({name:'teste-imas.3mf',data:window.placaUnicaLetreiro(kit.magnetSample(),colors.letter,label('letter'))});
      const pauses=built.magnets?[
        fitInfo(),
@@ -693,7 +752,7 @@
      files.push({name:'montagem.png',data:previewPNG()});
      files.push({name:'leia-me.txt',data:[description(),'','Use as medidas em mm, sem redimensionar. Siga a imagem para a montagem.',
        onlyName?'Nome de 4 mm.':built.united?'Corpo da inicial de 10 mm. '+fitInfo():'Inicial de 10 mm e nome de 4 mm.',
-       'Abra cada 3MF como projeto separado no OrcaSlicer. Use o STL ou o 3MF da mesma peça, sem duplicar.',
+       'Abra cada 3MF como projeto separado no OrcaSlicer. Para manter as cores e pausas, escolha Abrir como projeto. Os STL são apenas a geometria. Na prévia, selecione Filamento e, na versão lisa, olhe por baixo da mesa.',
        built.stand?standInfo(built.stand)+' Antes de imprimir, confira as duas partes de teste-base-de-apoio.stl. Ajuste em Medidas > Informações técnicas e baixe de novo se necessário.':'',
        built.stand?'Imprima 09-base-de-apoio separadamente, com a fenda para cima e bico de 0,4 mm. Encaixe a lingueta '+(onlyName?'do nome':'da inicial')+' na fenda até os ombros apoiarem. Se ficar fora do centro, gire a base meia volta. Não force.':'',
        'Perfil de referência da Ender-3 V3 SE com PLA. '+(built.relief?'Abra 01-letreiro.3mf com a frente para cima. A primeira cor forma o corpo.':built.united?'Abra 01-letreiro.3mf com a frente na mesa. A última cor forma o corpo.':'Nome e inicial com o verso na mesa.')+' Bico de 0,4 mm, camadas de 0,2 mm, 15% de preenchimento, 3 paredes e 3 camadas de topo e fundo.',
@@ -705,9 +764,9 @@
        'Os STLs não incluem pausas programadas. Peça decorativa com partes pequenas.'].filter(Boolean).join('\r\n')});
      download(zipStoredFiles(files),'application/zip','zip');
      return true;
-   }catch(e){console.error(e);$('confirm').close();alertUser('Falha no download. Tente novamente.');return false}
+   }catch(e){console.error(e);$('confirm').close();$('projects').close();alertUser('Falha no download. Tente novamente.');return false}
  }
- $('download').onclick=save;
+ $('fullZip').onclick=save;
  $('order').onclick=()=>{
    if($('order').disabled)return;
    $('summary').textContent=description();

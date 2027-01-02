@@ -199,6 +199,22 @@ dialog{color:var(--ink);padding:25px;border-radius:22px;background:var(--sheet);
 dialog::backdrop{background:#2218087a}
 dialog h2{font-size:23px}
 .close{float:right}
+#projects{width:min(485px,94vw);max-height:92dvh;padding:clamp(16px,4vw,25px)}
+#projects p{font-size:14px;line-height:1.45;margin:10px 0 16px}
+#projectList{display:grid;gap:10px}
+.projectFile{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 12px;background:#fffcf5;text-align:left;border:1px solid #e6c998;border-radius:16px;padding:14px;color:var(--ink);overflow-wrap:anywhere}
+.projectFile:hover{border-color:var(--sea);background:#fff}
+.projectFile strong{font:600 18px Fredoka;color:var(--sead)}
+.projectFile .getFile{background:var(--sea);color:white;padding:8px 11px;font-size:14px;border-radius:12px;grid-area:1 / 2}
+.projectFile small,.projectColors{grid-column:1/-1;font-size:13px;font-weight:600}
+.projectColors{display:flex;flex-wrap:wrap;gap:5px 7px}
+.projectColors span{display:flex;align-items:center;gap:5px}
+.projectColors span::before{content:"";width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #291c1633;background:var(--tint);flex:none}
+.projectColors span:not(:last-child)::after{content:"→";color:#875434}
+.projectFile small{color:#70401e}
+#fullZip{display:block;width:100%;padding:11px;color:var(--sead);border:1px solid #8dbcb5;border-radius:12px;font-size:15px}
+#fullZip:hover{background:#e4f4ec}
+#projects>small{display:block;font-size:13px;text-align:center;margin-top:6px}
 dialog p{margin:14px 0;font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
 #whatsapp{margin-top:10px}
 @media(max-width:800px){

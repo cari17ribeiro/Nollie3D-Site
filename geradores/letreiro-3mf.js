@@ -1,8 +1,41 @@
+// A miniatura mostra a frente da própria placa, antes de virá-la para a mesa.
+function miniaturaLetreiro(parts,colors,faceZ){
+ if(typeof document.createElement!=='function')return;
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return;
+ let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+ for(const {positions:v} of parts)for(let i=0;i<v.length;i+=3){
+   left=Math.min(left,v[i]);right=Math.max(right,v[i]);
+   bottom=Math.min(bottom,v[i+1]);top=Math.max(top,v[i+1]);
+ }
+ const s=476/Math.max(right-left,top-bottom);
+ ctx.fillStyle='#f3e5cb';ctx.fillRect(0,0,512,512);
+ ctx.translate(256,256);ctx.scale(s,-s);ctx.translate(-(left+right)/2,-(top+bottom)/2);
+ parts.forEach(({positions:v,indices:t},i)=>{
+   ctx.fillStyle=colors[i].cor;
+   ctx.beginPath();
+   for(let j=0;j<t.length;j+=3){
+     const a=t[j]*3,b=t[j+1]*3,c=t[j+2]*3;
+     if(faceZ&&Math.min(v[a+2],v[b+2],v[c+2])<faceZ-.0001)continue;
+     if((v[b]-v[a])*(v[c+1]-v[a+1])<=(v[c]-v[a])*(v[b+1]-v[a+1]))continue;
+     ctx.moveTo(v[a],v[a+1]);ctx.lineTo(v[b],v[b+1]);ctx.lineTo(v[c],v[c+1]);ctx.closePath();
+   }
+   ctx.fill();
+ });
+ return Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]),s=>s.charCodeAt(0));
+}
+function projetoLetreiro(options,raised){
+ const {parts,colors,thickness}=options;
+ const thumbnail=miniaturaLetreiro(parts,colors,raised?0:thickness);
+ return window.makeColorFile({...options,letreiro:true,thumbnail},true,raised);
+}
 // Nome e inicial ocupam uma mesa cada um, com bico de 0,4 mm.
 window.placaUnicaLetreiro = function(piece, cor, nome){
  const title=({base:'Inicial',stand:'Base de apoio',sample:'Teste de ímãs',name:'Nome'})[piece.id];
- return window.makeColorFile({parts:[piece.stl],colors:[{cor,nome:title+' - '+nome}],
-   single:true,title,step:.2,nozzle:.4,pause:piece.pause},true,true);
+ return projetoLetreiro({parts:[piece.stl],colors:[{cor,nome}],
+   single:true,title,step:.2,nozzle:.4,pause:piece.pause},true);
 };
 // Na frente lisa o corpo é a última cor. No relevo os volumes já vêm
 // ordenados por altura, com cores consecutivas iguais fundidas na geometria.
@@ -42,11 +75,11 @@ function placaIntegrada(built,colors){
        out.indices.push(lookup.get(id));
      }
    }
-   return window.makeColorFile({parts:pieces,colors:channels.map(({key,cor})=>({cor,nome:label(key)})),
+   return projetoLetreiro({parts:pieces,colors:channels.map(({key,cor})=>({cor,nome:label(key)})),
      integrated:true,thickness:10,layer:.2,step:.2,nozzle:.4,towerWidth:Math.max(18,towerWidth),
-     title:built.relief?'Letreiro em relevo':'Letreiro liso'},true,!!built.relief);
+     title:built.relief?'Letreiro em relevo':'Letreiro liso'},!!built.relief);
  }
- return {channels,exportFile,towerWidth};
+ return {channels,exportFile,towerWidth,faceDown:!built.relief,nozzle:.4};
 }
 // A placa de enfeites é independente da inicial e do nome. Guarde espaço
 // à esquerda para a torre e uma folga de 4 mm entre as peças.
@@ -96,8 +129,8 @@ window.placaLetreiro = function(built, colors, flat) {
      }
    }
    const palette=channels.map(({cor,key})=>({cor,nome:label(key)}));
-   return window.makeColorFile({parts,colors:palette,layer:.12,step:.12,nozzle:.2,
-     thickness:3.6,pause:badges[0].pause,title:'Enfeites do letreiro'},true,!flat);
+   return projetoLetreiro({parts,colors:palette,layer:.12,step:.12,nozzle:.2,
+     thickness:3.6,pause:badges[0].pause,title:flat?'Enfeites lisos':'Enfeites em relevo'},!flat);
  }
- return {channels,exportFile};
+ return {channels,exportFile,faceDown:flat,nozzle:.2,pause:badges[0].pause};
 };

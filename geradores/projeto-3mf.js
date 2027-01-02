@@ -280,7 +280,15 @@ function makeColorFile(flat, manual, puzzle=false) {
     const {parts, thickness, layer} = flat;
     const colors = flat.colors.map(f => f.cor.toUpperCase());
     const escapeXML = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-    const names = flat.colors.map((f, i) => flat.single ? escapeXML(f.nome) : puzzle
+    // Um marcador do Orca identifica a camada que começa a nova cor.
+    // O M600 vem apenas do perfil de troca, inclusive quando todas as cores
+    // estão na mesma camada e não existe uma altura distinta para cada uma.
+    const byHeight=flat.letreiro && puzzle && !flat.single;
+    const changes=byHeight ? parts.slice(1).map((_,i)=>Number((parts[i].top+flat.step).toFixed(2))) : [];
+    const names = flat.colors.map((f, i) => flat.letreiro ?
+        (flat.single ? escapeXML(flat.title) : (i+1)+'/'+parts.length)+' - '+escapeXML(f.nome)+
+        (i ? ' - M600 - '+(byHeight?'Z '+changes[i-1]+' mm':'camada 1') : flat.single?'':' - início')
+        : flat.single ? escapeXML(f.nome) : puzzle
         ? 'Nível '+(i+1)+' - '+escapeXML(f.nome)+' - topo '+parts[i].top.toFixed(flat.pause?2:1)+' mm'
         : (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + escapeXML(f.nome));
     const groupId = parts.length + 2;
@@ -316,7 +324,8 @@ function makeColorFile(flat, manual, puzzle=false) {
         position=' transform="1 0 0 0 1 0 0 0 1 '+(x-(left+right)/2)+' '+(110-(bottom+top)/2)+' 0"';
     }
     const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
-    const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="${title||(puzzle?'Quebra-cabeça em silhueta':'Chaveiro de frente lisa')}"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
+    const producer=flat.letreiro ? '<metadata name="OrcaSlicer">2.5.3</metadata>' : '';
+    const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>'+producer : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="${title||(puzzle?'Quebra-cabeça em silhueta':'Chaveiro de frente lisa')}"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
     if (manual) {
         const profile = puzzle ? layeredEnderProfile(colors,flat.nozzle,flat.step) : flatEnderProfile(colors, layer, flat.nozzle);
         if(flat.single||flat.integrated){
@@ -354,25 +363,43 @@ function makeColorFile(flat, manual, puzzle=false) {
             Object.assign(profile,baseSettings);
             profile.different_settings_to_system[0]=[...new Set([...profile.different_settings_to_system[0].split(';'),...Object.keys(baseSettings)])].join(';');
         }
+        const events=[];
+        let plateInfo='';
+        if(flat.letreiro){
+            profile.filament_multi_colour=colors;
+            profile.filament_colour_type=colors.map(()=>'1');
+            profile.default_filament_colour=colors;
+            const plateTitle=title+(colors.length>1?' - '+(colors.length-1)+'x M600':'')+(flat.pause?' - M25':'');
+            plateInfo='<metadata key="plater_name" value="'+plateTitle+'"/>'+
+                '<metadata key="filament_maps" value="'+profile.filament_map.join(' ')+'"/>'+
+                '<metadata key="filament_volume_maps" value="'+colors.map(()=>'0').join(' ')+'"/>';
+            if(flat.thumbnail)plateInfo+='<metadata key="thumbnail_file" value="Metadata/plate_1.png"/>';
+        }
         if(flat.pause){
             // O Orca pausa antes de extrudar a primeira camada que fecha os alojamentos.
             profile.machine_pause_gcode='M25';
             profile.different_settings_to_system[profile.different_settings_to_system.length-1]+=';machine_pause_gcode';
+            events.push('<layer top_z="'+flat.pause+'" type="1" extruder="1" color="" extra="" gcode="M25"/>');
+        }
+        changes.forEach((z,i)=>events.push(`<layer top_z="${z}" type="2" extruder="${i+2}" color="${colors[i+1]}" extra="" gcode="tool_change"/>`));
+        if(events.length){
             entries.push({name:'Metadata/custom_gcode_per_layer.xml',data:
-                '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer><plate><plate_info id="1"/>'+
-                '<layer top_z="'+flat.pause+'" type="1" extruder="1" color="" extra="" gcode="M25"/>'+
+                '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer><plate><plate_info id="1"/>'+events.join('')+
                 '<mode value="'+(colors.length===1?'SingleExtruder':'MultiAsSingle')+'"/></plate></custom_gcodes_per_layer>'});
         }
         entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
         const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
         entries.push({name:'Metadata/model_settings.config',data:`<?xml version="1.0" encoding="UTF-8"?>
             <config><object id="${groupId}"><metadata key="name" value="${title||(puzzle?'Quebra-cabeça':'Chaveiro')}"/><metadata key="extruder" value="${puzzle?1:parts.length}"/>${bindings}</object>
-            <plate><metadata key="plater_id" value="1"/><metadata key="first_layer_print_sequence" value="${profile.first_layer_print_sequence.join(' ')}"/>
+            <plate><metadata key="plater_id" value="1"/>${plateInfo}<metadata key="first_layer_print_sequence" value="${profile.first_layer_print_sequence.join(' ')}"/>
             <model_instance><metadata key="object_id" value="${groupId}"/><metadata key="instance_id" value="0"/></model_instance></plate></config>`});
     }
+    const thumbRel=flat.thumbnail ? '<Relationship Target="/Metadata/plate_1.png" Id="r1" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"/>' : '';
+    const extraTypes=flat.letreiro ? '<Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/>' : '';
+    if(flat.thumbnail)entries.push({name:'Metadata/plate_1.png',data:flat.thumbnail});
     entries.push({name:'3D/3dmodel.model',data:model},
-        {name:'_rels/.rels',data:'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="r0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'},
-        {name:'[Content_Types].xml',data:'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/octet-stream"/></Types>'});
+        {name:'_rels/.rels',data:'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="r0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'+thumbRel+'</Relationships>'},
+        {name:'[Content_Types].xml',data:'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/octet-stream"/>'+extraTypes+'</Types>'});
     return zipStoredFiles(entries);
 }
 return makeColorFile;

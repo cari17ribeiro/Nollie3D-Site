@@ -120,6 +120,16 @@ function validarLetreiro(kernel){
     const palette={paper:'#ffffff',accent:'#ffaa00',ink:'#171717',letter:'#0011bb',name:'#ffffff'};
     const profile=files=>JSON.parse(files.find(f=>f.name==='Metadata/project_settings.config').data);
     const pause=files=>files.find(f=>f.name==='Metadata/custom_gcode_per_layer.xml')?.data;
+    function verificarTrocas(files,heights){
+        const p=profile(files),xml=pause(files)||'';
+        const markers=[...xml.matchAll(/<layer top_z="([\d.]+)" type="2" extruder="(\d+)" color="(#[0-9A-F]+)" extra="" gcode="tool_change"\/>/g)];
+        assert.deepEqual(markers.map(m=>[+m[1],+m[2],m[3]]),heights.map((z,i)=>[z,i+2,p.filament_colour[i+1]]));
+        assert(!xml.includes('M600'));
+        assert.deepEqual(p.filament_multi_colour,p.filament_colour);
+        const settings=files.find(f=>f.name==='Metadata/model_settings.config').data;
+        assert.deepEqual([...settings.matchAll(/<part [^>]+>.*?key="extruder" value="(\d+)"/g)].map(m=>+m[1]),p.filament_colour.map((_,i)=>i+1));
+        assert.equal(p.change_filament_gcode.split('M600').length,2);
+    }
     assert.match(pause(env.placaUnicaLetreiro(kit.magnetSample(),palette.letter,'Teste')),/top_z="3"/);
     for(const stand of [true,false]){
         const built=kit.manufacture(parts,180,{mount:'united',stand});
@@ -131,6 +141,8 @@ function validarLetreiro(kernel){
         assert.equal(plate.channels.at(-1).cor,palette.letter);
         const files=plate.exportFile(k=>k),p=profile(files);
         assert(!pause(files));
+        verificarTrocas(files,[]);
+        assert.deepEqual(p.first_layer_print_sequence,['1','2','3','4']);
         assert.equal(p.nozzle_diameter[0],'0.4');
         assert.equal(p.enable_prime_tower,'1');
         assert(p.change_filament_gcode.includes('layer_num == 0'));
@@ -144,6 +156,8 @@ function validarLetreiro(kernel){
         const files=env.placaLetreiro(built,palette,flat).exportFile(k=>k);
         assert.match(pause(files),/top_z="2\.88".*gcode="M25"/);
         assert.equal(profile(files).machine_pause_gcode,'M25');
+        verificarTrocas(files,flat?[]:[3.48,4.08]);
+        assert.equal((pause(files).match(/type="1"/g)||[]).length,1);
         const single=id=>env.placaUnicaLetreiro(built.find(p=>p.id===id),palette.letter,id);
         assert.match(pause(single('base')),/top_z="9\.6"/);
         assert.match(pause(single('name')),/top_z="3"/);
@@ -198,7 +212,8 @@ function validarLetreiro(kernel){
         const plate=env.placaLetreiro(built,colors,false);
         const files=plate.exportFile(k=>k),p=profile(files);
         assert.deepEqual(plate.channels.map(c=>c.top),expected);
-        assert(!pause(files));
+        verificarTrocas(files,expected.slice(0,-1).map(z=>+(z+.2).toFixed(2)));
+        if(expected.length===1)assert(!pause(files));
         assert.equal(p.filament_colour[0],colors.letter.toUpperCase());
         assert.equal(p.filament_colour.length,expected.length);
         assert.equal(p.enable_prime_tower,expected.length>1?'1':'0');
