@@ -173,54 +173,80 @@
    if(!parts.length)return;
    const box=kit.bounds(parts.flatMap(kit.plan));
    const foot=$('stand').checked?kit.support(parts,height):null,k=height/180;
-   const span=Math.max(203,2*Math.max(-box.x,box.x+box.w,foot?(Math.abs(foot.cx)+foot.width/2)/k:0)+10);
-   const below=foot?(foot.bottom+foot.height+6)/k:box.y+box.h;
-   const ratio=Math.min(w/span,h/Math.max(208,2*Math.max(-box.y,below)+12));
-   const s=exporting?ratio:drag?ui.s:ratio*zoom;
-   if(!exporting)Object.assign(ui,{x:w/2,y:h/2,s});
+   const left=foot?Math.min(box.x,(foot.cx-foot.width/2)/k):box.x;
+   const right=foot?Math.max(box.x+box.w,(foot.cx+foot.width/2)/k):box.x+box.w;
+   const bottom=foot?(foot.bottom+foot.height)/k:box.y+box.h;
+   const ratio=Math.min(w/Math.max(202,(right-left)*1.13),h/Math.max(onlyName?138:202,(bottom-box.y)*1.14));
+   // O enquadramento não pode correr atrás do ponteiro durante o arraste.
+   const fixed=!exporting&&!!drag;
+   const s=exporting?ratio:fixed?ui.s:ratio*zoom;
+   const x=fixed?ui.x:w/2-(left+right)*s/2,y=fixed?ui.y:h/2-(box.y+bottom)*s/2;
+   if(!exporting)Object.assign(ui,{x,y,s});
    if(exporting){ctx.fillStyle='#f6e8c9';ctx.fillRect(0,0,w,h)}
-   ctx.translate(w/2,h/2);ctx.scale(s,s);
-   const slab=(poly,col,depth,shade)=>{
+   ctx.translate(x,y);ctx.scale(s,s);
+   // Vista frontal ortográfica. O relevo aparece só pela sombra de contato.
+   function face(poly,color,shade,rule='evenodd'){
      ctx.save();
-     const f=s*dpr;
-     ctx.shadowColor='rgba(50,22,7,.28)';ctx.shadowBlur=f*shade;ctx.shadowOffsetY=f*(depth+shade*.54);
-     ctx.shadowOffsetX=f*depth*.55;ctx.fillStyle=col;ctx.fill(poly,'evenodd');
-     ctx.shadowColor='transparent';
-     ctx.save();ctx.translate(depth*.37,depth);
-     ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.fillStyle='rgba(25,12,19,.26)';ctx.fill(poly,'evenodd');ctx.restore();
-     ctx.fillStyle=col;ctx.fill(poly,'evenodd');ctx.lineWidth=.2;ctx.strokeStyle='#ffffff55';ctx.stroke(poly);ctx.restore();
-   };
-   if(foot){
-     ctx.save();ctx.scale(1/k,1/k);
-     const {width,depth,bottom,cx,x0,x1,top}=foot;
-     const side=new Path2D(),face=new Path2D(),lip=depth*.18,left=cx-width/2;
-     side.roundRect(left,bottom-lip/2,width,foot.height+lip,lip/2);
-     face.roundRect(left,bottom-lip/2,width,lip,lip/2);
-     ctx.shadowColor='#4c2a1740';ctx.shadowBlur=6*s*dpr;ctx.shadowOffsetY=4*s*dpr;
-     ctx.fillStyle=colors.stand;ctx.fill(side);ctx.shadowColor='transparent';
-     ctx.fillStyle='#1f101945';ctx.fill(side);
-     ctx.fillStyle=colors.stand;ctx.fill(face);
-     ctx.lineWidth=.45;ctx.strokeStyle='#ffffff77';ctx.stroke(face);
-     ctx.fillStyle=onlyName?colors.name:colors.letter;
-     ctx.fillRect(x0,top,x1-x0,bottom-top);
+     ctx.fillStyle=color;
+     if(shade>=1){
+       // O preenchimento cobre as linhas internas da união com o apoio.
+       ctx.strokeStyle='rgba(54,31,15,.16)';
+       ctx.lineWidth=1/(s*dpr);
+       ctx.lineJoin='round';
+       ctx.stroke(poly);
+     }
+     if(shade){
+       ctx.shadowColor='rgba(53,30,13,.25)';
+       ctx.shadowBlur=shade*s*dpr;
+       ctx.shadowOffsetY=shade*.58*s*dpr;
+     }
+     ctx.fill(poly,rule);
      ctx.restore();
    }
    for(const p of parts){
-     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
-     const isBase=p.id==='base';
-     slab(p.path,isBase?colors.letter:p.id==='name'?colors.name:colors.paper,isBase?3.2:1.4,isBase?4:1.4);
+     ctx.save();
+     const primary=p===parts[0],color=p.id==='base'?colors.letter:p.id==='name'?colors.name:colors.paper;
+     if(primary&&foot){
+       // A letra e os ombros da lingueta formam um só contorno, sem sombra entre eles.
+       const profile=new Path2D();
+       profile.addPath(p.path,new DOMMatrix().translate(p.x,p.y).scale(p.size));
+       profile.rect(foot.x0/k,foot.top/k,(foot.x1-foot.x0)/k,(foot.bottom-foot.top)/k);
+       face(profile,color,onlyName?2.6:3.6,'nonzero');
+     }else{
+       ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
+       face(p.path,color,primary?(onlyName?2.6:3.6):1.6);
+     }
      if(p.layers[1]){
-       if(flat){
-         ctx.fillStyle=colors.accent;ctx.fill(path(p.layers[1]),'evenodd');
-         ctx.fillStyle=colors.ink;ctx.fill(path(p.layers[2]),'evenodd');
-       }else{
-         slab(path(p.layers[1]),colors.accent,.24,.25);
-         slab(path(p.layers[2]),colors.ink,.29,.24);
-       }
+       face(path(p.layers[1]),colors.accent,flat?0:.32);
+       face(path(p.layers[2]),colors.ink,flat?0:.32);
      }
      if(!exporting&&drag?.id===p.id){
        ctx.lineWidth=.9;ctx.strokeStyle='#009a8b';ctx.setLineDash([3,2]);ctx.stroke(p.path);
      }
+     ctx.restore();
+   }
+   if(foot){
+     // A face da base encobre a lingueta. A fenda só aparece ao girar.
+     ctx.save();ctx.scale(1/k,1/k);
+     const {bottom:top,height:thickness,width,cx}=foot;
+     const l=cx-width/2,r=cx+width/2;
+     const base=new Path2D();
+     base.rect(l,top,width,thickness);
+     face(base,colors.stand,3.8);
+     ctx.clip(base);
+     const sides=ctx.createLinearGradient(l,0,r,0);
+     sides.addColorStop(0,'#381c1340');
+     sides.addColorStop(4/width,'#ffffff18');
+     sides.addColorStop(7/width,'#ffffff00');
+     sides.addColorStop(1-7/width,'#381c1300');
+     sides.addColorStop(1,'#381c1348');
+     ctx.fillStyle=sides;ctx.fill(base);
+     const light=ctx.createLinearGradient(0,top,0,top+thickness);
+     light.addColorStop(0,'#ffffff60');
+     light.addColorStop(.12,'#ffffff10');
+     light.addColorStop(.8,'#391e1514');
+     light.addColorStop(1,'#391e1538');
+     ctx.fillStyle=light;ctx.fill(base);
      ctx.restore();
    }
    if(!exporting)showHandles();
