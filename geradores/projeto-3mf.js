@@ -327,13 +327,29 @@ function makeColorFile(flat, manual, puzzle=false) {
                 top_surface_speed:['30'],line_width:'0.45',skirt_loops:'0'
             };
             if(flat.integrated){
-                Object.assign(baseSettings,{initial_layer_line_width:'0.36',initial_layer_speed:['10'],initial_layer_infill_speed:['12'],
+                if(!puzzle)Object.assign(baseSettings,{initial_layer_line_width:'0.36',initial_layer_speed:['10'],initial_layer_infill_speed:['12']});
+                Object.assign(baseSettings,{
                     wipe_tower_wall_type:'rectangle',prime_tower_width:String(flat.towerWidth),prime_tower_brim_width:'1',
                     brim_type:'no_brim',top_surface_pattern:'monotonic'});
                 profile.wipe_tower_x=['6'];profile.wipe_tower_y=['7'];
-                // Reserva uma faixa à esquerda da peça para a torre.
-                const capacity=Math.floor(flat.towerWidth*180*.2*.76/Math.max(1,colors.length-1));
-                profile.flush_volumes_matrix=profile.flush_volumes_matrix.map(v=>String(Math.min(+v,capacity)));
+                if(puzzle){
+                    // No relevo só ocorre a troca i → i+1. O Orca estima o espaço
+                    // somando os máximos das linhas, inclusive transições não usadas.
+                    const n=colors.length,volumes=profile.flush_volumes_matrix;
+                    const sequence=colors.slice(1).map((_,i)=>+volumes[i*n+i+1]);
+                    // Orçamento de purga em mm³ para manter a profundidade estimada
+                    // abaixo de 190 mm na mesa de 220 mm, com 0,2 mm por camada.
+                    const available=Math.floor(flat.towerWidth*190*.2/.61)-15;
+                    const ratio=Math.min(1,available/Math.max(1,sequence.reduce((a,b)=>a+b,0)));
+                    profile.flush_volumes_matrix=volumes.map((v,i)=>{
+                        const from=Math.floor(i/n);
+                        if(i%n!==from+1)return '0';
+                        return String(Math.floor(Math.min(+v*ratio,flat.towerWidth*26)));
+                    });
+                }else{
+                    const capacity=Math.floor(flat.towerWidth*180*.2*.76/Math.max(1,colors.length-1));
+                    profile.flush_volumes_matrix=profile.flush_volumes_matrix.map(v=>String(Math.min(+v,capacity)));
+                }
             }
             Object.assign(profile,baseSettings);
             profile.different_settings_to_system[0]=[...new Set([...profile.different_settings_to_system[0].split(';'),...Object.keys(baseSettings)])].join(';');

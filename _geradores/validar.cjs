@@ -156,12 +156,10 @@ function validarLetreiro(kernel){
     }
     assert.throws(()=>kit.manufacture([parts[0],piece('name',69,2)],180,{mount:'magnet'}),/sem espaço para o ímã/);
     for(const flat of [true,false]){
-        const built=kit.manufacture(parts,180,{flat,tight:true,clearance:.06});
-        assert.equal(built.gap,.06);
-        assert(kit.sample(built.gap).indices.length>0);
+        const built=kit.manufacture(parts,180,{flat,mount:'magnet'});
         const date=built.find(x=>x.id==='date');
         assert.equal(date.geo.groups.length,3);
-        assert(Math.abs(date.geo.boundingBox.max.z-(flat?3:3.6))<.001);
+        assert(Math.abs(date.geo.boundingBox.max.z-(flat?3.6:4.56))<.001);
         const plate=env.placaLetreiro(built,palette,flat);
         const p=profile(plate.exportFile(k=>k));
         assert.equal(p.filament_colour[flat?2:0],'#FFFFFF');
@@ -176,6 +174,41 @@ function validarLetreiro(kernel){
         assert.equal(repeated.channels.length,flat?2:3);
         for(const item of built)item.geo.dispose();
     }
+    // O padrão é uma peça única, da base para cima e com um filamento por altura.
+    for(const [colors,expected] of [
+        [palette,[10,10.8,11.4,12]],
+        [{...palette,name:'#ff0000'},[10,10.8,11.4,12,12.6]],
+        [{...palette,ink:palette.paper},[10,10.8,11.4,12]],
+        [Object.fromEntries(Object.keys(palette).map(k=>[k,'#171717'])),[12]]
+    ]){
+        const built=kit.manufacture(parts,180,{colors});
+        assert.equal(built.length,1);
+        assert(built.united&&built.relief&&!built.magnets);
+        assert.deepEqual(built.relief.tops,expected);
+        assert(built.relief.volume>0);
+        const [body]=built;
+        assert.equal(body.geo.boundingBox.min.z,0);
+        assert(Math.abs(body.geo.boundingBox.max.z-expected.at(-1))<.001);
+        for(const g of body.geo.groups){
+            const ids=body.geo.index.array.subarray(g.start,g.start+g.count);
+            const zs=Array.from(ids,i=>body.geo.attributes.position.getZ(i));
+            assert(Math.abs(Math.min(...zs)-(expected[g.materialIndex-1]||0))<.001);
+            assert(Math.abs(Math.max(...zs)-expected[g.materialIndex])<.001);
+        }
+        const plate=env.placaLetreiro(built,colors,false);
+        const files=plate.exportFile(k=>k),p=profile(files);
+        assert.deepEqual(plate.channels.map(c=>c.top),expected);
+        assert(!pause(files));
+        assert.equal(p.filament_colour[0],colors.letter.toUpperCase());
+        assert.equal(p.filament_colour.length,expected.length);
+        assert.equal(p.enable_prime_tower,expected.length>1?'1':'0');
+        const n=expected.length;
+        p.flush_volumes_matrix.forEach((v,i)=>assert.equal(+v>0,i%n===Math.floor(i/n)+1));
+        assert.equal(p.layer_height,'0.2');
+        assert(p.change_filament_gcode.includes('layer_num > 0'));
+        assert(p.change_filament_gcode.includes('M600'));
+        body.geo.dispose();
+    }
     // Inclua um pé fora do centro e um nome com escala e origem próprias.
     const hook=piece('name',9,1);
     hook.y=-5;hook.size=1.4;
@@ -187,7 +220,7 @@ function validarLetreiro(kernel){
         const before=plain.find(p=>p.id===model[0].id).volume;
         for(const item of plain)item.geo.dispose();
         for(const standGap of [.08,.15,.22]){
-            const built=kit.manufacture(model,200,{stand:true,standGap,tight:true});
+            const built=kit.manufacture(model,200,{stand:true,standGap});
             const foot=built.stand,stand=built.find(p=>p.id==='stand');
             const body=built.find(p=>p.id===model[0].id);
             assert(body.volume>before);
@@ -215,7 +248,7 @@ function validarLetreiro(kernel){
             for(const item of built)item.geo.dispose();
         }
     }
-    console.log('Encaixe, base de apoio, acabamento e placas do letreiro conferidos.');
+    console.log('Relevo por altura, frente lisa, ímãs e base de apoio do letreiro conferidos.');
 }
 
 // Exercita a geometria real com um desenho monocromático em duas partes.

@@ -9,18 +9,18 @@
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="geradores/painel.css?v=letra1">
 <link rel="preload" href="geradores/fontes/letreiro/vollkorn.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="geradores/letreiro.css?v=montagem1">
+<link rel="stylesheet" href="geradores/letreiro.css?v=relevo2">
 <script defer src="cores-nollie.js?v=estoque2"></script>
 <script defer src="geradores/painel.js?v=letra1"></script>
 <script defer src="geradores/preview-160.js"></script>
 <script defer src="geradores/manifold-3.3.2.js"></script>
 <script defer src="geradores/zip.js"></script>
-<script defer src="geradores/projeto-3mf.js?v=montagem1"></script>
-<script defer src="geradores/letreiro-3mf.js?v=montagem1"></script>
-<script defer src="geradores/fontes-letreiro.js?v=montagem1"></script>
+<script defer src="geradores/projeto-3mf.js?v=relevo2"></script>
+<script defer src="geradores/letreiro-3mf.js?v=relevo2"></script>
+<script defer src="geradores/fontes-letreiro.js?v=relevo2"></script>
 <script defer src="geradores/escolher-fonte.js?v=fontes1"></script>
-<script defer src="geradores/letra-modelo.js?v=montagem1"></script>
-<script defer src="geradores/letreiro.js?v=montagem1"></script>
+<script defer src="geradores/letra-modelo.js?v=relevo2"></script>
+<script defer src="geradores/letreiro.js?v=relevo2"></script>
 </head>
 <body id="letreiro">
 <header class="top-nav nollie-header">
@@ -74,7 +74,7 @@
      <label>Inicial<select id="letter" aria-label="Inicial"></select></label>
     </div>
     <p class="hint" id="nameFit"></p>
-    <button id="chooseMount" data-go="size"><span>Montagem</span><strong id="mountChoice">Peça única</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    <button id="chooseMount" data-go="size"><span>Montagem</span><strong id="mountChoice">Peça única em relevo</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     <div id="standOption">
      <label class="toggle"><svg viewBox="0 0 42 30" aria-hidden="true"><rect x="2" y="20" width="38" height="8" rx="3" fill="#eaa244"/><path d="M3 23h36" stroke-width="1"/><path d="M10 20 17 2h8l7 18h-6l-1.2-3.7h-7.6L16 20zM19 12h4l-2-6z" fill-rule="evenodd" fill="#61c6b2"/></svg>Base de apoio<input id="stand" type="checkbox" role="switch" aria-describedby="standHint"></label>
      <p id="standHint" class="hint" aria-live="polite">Para deixar o letreiro em pé na mesa.</p>
@@ -99,7 +99,7 @@
     <button class="next" data-go="design">Escolher fontes e cores <span aria-hidden="true">→</span></button>
    </section>
    <section id="design" hidden>
-    <div id="finish">
+    <div id="finish" hidden>
      <h2>Acabamento dos enfeites</h2>
      <div class="styles">
       <button data-finish="raised" aria-pressed="true"><svg viewBox="0 0 48 32"><path fill="#e6aa61" d="M4 13v5l20 11 20-11v-5"/><path fill="#fff6df" d="M4 13 24 3l20 10-20 11Z"/><path fill="#b44c29" d="M14 8v5l10 7 10-7V8Z"/><path fill="#fa8861" d="M24 5C16-1 10 6 16 10l8 5 8-5C38 6 32-1 24 5Z"/></svg>Em relevo</button>
@@ -133,10 +133,9 @@
     <div id="mount">
      <h2>Como quer a montagem?</h2>
      <div class="styles">
-      <button data-mount="united" aria-pressed="true"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#e39a57" d="M3 15v5l20 10 20-10v-5Z"/><path fill="#ffebbd" d="M3 15 23 4l20 11-20 10Z"/><path fill="#f57e68" d="M23 20c-3-2-11-5-8-8 2-2 6-1 8 1 2-2 6-3 8-1 3 3-5 6-8 8Z"/></svg>Peça única</button>
+      <button data-mount="relief" aria-pressed="true"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#e39a57" d="M3 15v5l20 10 20-10v-5Z"/><path fill="#ffebbd" d="M3 15 23 4l20 11-20 10Z"/><path fill="#b44c29" d="M14 9v5l9 6 9-6V9Z"/><path fill="#ff826a" d="M23 15c-3-2-11-5-8-8 2-2 6-1 8 1 2-2 6-3 8-1 3 3-5 6-8 8Z"/></svg>Em relevo</button>
+      <button data-mount="united" aria-pressed="false"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#e39a57" d="M3 15v5l20 10 20-10v-5Z"/><path fill="#ffebbd" d="M3 15 23 4l20 11-20 10Z"/><path fill="#f57e68" d="M23 20c-3-2-11-5-8-8 2-2 6-1 8 1 2-2 6-3 8-1 3 3-5 6-8 8Z"/></svg>Lisa</button>
       <button data-mount="magnet" aria-pressed="false"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#f47762" d="M10 4h8v12a5 5 0 0 0 10 0V4h8v12a13 13 0 0 1-26 0Z"/><path fill="#fff5df" d="M10 4h8v7h-8zM28 4h8v7h-8z"/><path d="m4 5 3 2m35-2-3 2M5 14l2-2m34 2-2-2"/></svg>Com ímãs</button>
-      <button data-mount="tight" aria-pressed="false"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#ffcc77" d="M4 17h13v6h12v-6h13v12H4Z"/><path fill="#80cabe" d="M9 3h28v7h-9v8H18v-8H9Z"/></svg>Encaixe justo</button>
-      <button data-mount="glue" aria-pressed="false"><svg viewBox="0 0 46 32" aria-hidden="true"><path fill="#fff4db" d="M15 11h16l2 5v11q0 2-2 2H15q-2 0-2-2V16Z"/><path fill="#f8975c" d="M17 11V8h4l1-6h2l1 6h4v3Z"/><path fill="#72cbb8" d="M23 15q-8 10 0 10t0-10Z"/></svg>Para colar</button>
      </div>
      <p id="magnetNote" hidden>Item decorativo com ímãs pequenos. Mantenha fora do alcance de crianças.</p>
      <p id="mountNote" class="hint" aria-live="polite"></p>
@@ -149,7 +148,6 @@
     <p id="pricing"></p>
     <details><summary>Informações técnicas</summary>
      <label id="standFit" hidden>Folga da base por lado<select id="standGap"><option value="0.08">0,08 mm · Justa</option><option value="0.15" selected>0,15 mm · Padrão</option><option value="0.22">0,22 mm · Ampla</option></select></label>
-     <label id="fit" hidden>Folga por lado<select id="gap"><option value="0">0 mm</option><option value="0.06" selected>0,06 mm</option><option value="0.12">0,12 mm</option></select></label>
      <p id="technical"></p><p>Área útil de 21 × 21 cm. O ZIP inclui arquivos 3MF para a Ender-3 V3 SE, STL, guia e prévia.</p>
     </details>
    </section>

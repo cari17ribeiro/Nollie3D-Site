@@ -98,7 +98,7 @@ window.LetreiroModelo = (K,T) => {
    const cs=loops=>hold(new CS(loops,'EvenOdd'));
    try{return fn(hold,cs)}finally{for(const obj of allocated.reverse())obj.delete()}
  }
- // Uma só peça para colar, mesmo quando há pontos, acentos ou espaços no nome.
+ // Uma só peça, mesmo quando há pontos, acentos ou espaços no nome.
  function join(shape,hold,cs){
    const parts=shape.decompose().map(hold).sort((a,b)=>b.area()-a.area());
    if(!parts.length)throw Error('O texto ficou vazio.');
@@ -407,11 +407,10 @@ window.LetreiroModelo = (K,T) => {
      bottom,top:foot-rise,x0,x1,tabLeft:x0+3,tabRight:x1-3,thickness:solo?4:7,
      height:8,insert:5.4,recess:5.8,gap};
  }
- function manufacture(parts,height,{flat=false,tight=false,clearance=.06,stand=false,standGap=.15,mount='glue'}={}){
+ function manufacture(parts,height,{flat=false,stand=false,standGap=.15,mount='relief',colors={}}={}){
    const k=height/180;
    const foot=stand?support(parts,height,standGap):null;
-   const united=mount==='united'&&parts[0].id==='base',magnetic=mount==='magnet'&&parts[0].id==='base';
-   const depth=magnetic?0:tight?1.8:.8;
+   const faceDown=mount==='united'&&parts[0].id==='base';
    return scoped((hold,cs)=>{
      const section=(loops,f)=>cs(loops.map(path=>path.map(([x,y])=>[x*f,-y*f])));
      const block=(s,h,z=0)=>{const m=hold(s.extrude(h));return z?hold(m.translate([0,0,z])):m};
@@ -453,7 +452,7 @@ window.LetreiroModelo = (K,T) => {
          geo.setIndex(faces);
        }else geo.addGroup(0,indices.length,0);
        geo.computeVertexNormals();
-       built.push({geo,id:p.id,level,stl:mesh,volume:mesh.volume,z:p.id==='base'?0:10-depth,x:p.x*k,y:-p.y*k,angle:-p.angle*rad});
+       built.push({geo,id:p.id,level,stl:mesh,volume:mesh.volume,z:p.id==='base'?0:10,x:p.x*k,y:-p.y*k,angle:-p.angle*rad});
        return true;
      }
      const fail=p=>{throw Error('Ajuste a posição ou o tamanho de '+titles[p.id].toLowerCase()+' e tente novamente.')};
@@ -462,7 +461,6 @@ window.LetreiroModelo = (K,T) => {
        const {x0,x1,top,bottom,tabLeft:l,tabRight:r,insert,thickness}=foot;
        const tab=[[x0,top],[x1,top],[x1,bottom],[r,bottom],[r,bottom+insert],
          [l,bottom+insert],[l,bottom],[x0,bottom]];
-       // A extensão parte do verso e fica aquém dos rebaixos da inicial.
        const local=tab.map(([x,y])=>[x-parts[0].x*k,parts[0].y*k-y]);
        // A lingueta precisa começar na mesa, mesmo com a frente para baixo.
        const tabArea=cs([local]);
@@ -470,7 +468,7 @@ window.LetreiroModelo = (K,T) => {
        if(mask&&!hold(tabArea.intersect(mask)).isEmpty()){
          return merge(merge(body,block(tabArea,thickness-.2,10-thickness)),block(hold(tabArea.subtract(mask)),.2,9.8));
        }
-       return merge(body,block(tabArea,thickness,united?10-thickness:0));
+       return merge(body,block(tabArea,thickness,faceDown?10-thickness:0));
      }
      function complete(){
        if(!foot)return built;
@@ -485,7 +483,7 @@ window.LetreiroModelo = (K,T) => {
        if(!finish(p,solid,['stand']))fail(p);
        // No arquivo a base já está deitada, com a fenda para cima.
        // Somente a prévia gira essa peça para montar o conjunto.
-       Object.assign(built.at(-1),{x:cx,y:-bottom-h,z:united?10-thickness/2:thickness/2,rotateX:-Math.PI/2});
+       Object.assign(built.at(-1),{x:cx,y:-bottom-h,z:faceDown?10-thickness/2:thickness/2,rotateX:-Math.PI/2});
        built.stand=foot;
        return built;
      }
@@ -497,7 +495,52 @@ window.LetreiroModelo = (K,T) => {
      }
      const blank=section(parts[0].layers[0],k);
      const placed=(p,layer=0)=>section(p.layers[layer].map(r=>r.map(pt=>transform(p,pt))),k);
-     if(united){
+     if(mount==='relief'){
+       // Toda a arte tem apoio até a mesa, inclusive trechos fora da inicial.
+       // Cada patamar cobre a projeção dos seguintes, sem pontes ou encaixes.
+       const name=placed(parts.find(p=>p.id==='name'));
+       let paper,accent,ink;
+       const union=(a,b)=>a&&b?merge(a,b):a||b;
+       for(const p of parts.slice(1)){
+         if(p.id==='name')continue;
+         const area=placed(p);
+         paper=union(paper,area);
+         accent=union(accent,hold(placed(p,1).intersect(area)));
+         if(p.layers[2]?.length)ink=union(ink,hold(placed(p,2).intersect(area)));
+       }
+       accent=union(accent,ink);
+       const decorations=union(paper,name);
+       const outline=merge(blank,decorations);
+       const base=withTab(block(outline,10));
+       const steps=[['paper',paper],['accent',accent],['ink',ink]].filter(([,s])=>s&&!s.isEmpty());
+       const same=(a,b)=>a===b||!!colors[a]&&colors[a]===colors[b];
+       // Se possível, termine o nome numa cor que já vai passar pela peça.
+       const nameIndex=same('name','letter')&&!same('name','paper')?-1:steps.findIndex(([key])=>same('name',key));
+       if(nameIndex<0)steps.unshift(['name',decorations]);
+       else for(let i=0;i<=nameIndex;i++)steps[i][1]=merge(steps[i][1],name);
+       const levels=['letter'],tops=[10],channels=[base];
+       let z=10;
+       for(const [key,area]of steps){
+         const dz=z===10 ? .8 : .6;
+         // Um recuo de poucos micrômetros entre patamares evita arestas
+         // coincidentes quando a malha é convertida em float32 para o STL.
+         const inset=hold(area.offset(-.004*(1+(z-10)/.6),'Miter'));
+         const layer=block(inset,dz,z);
+         z=Number((z+dz).toFixed(1));
+         if(same(levels.at(-1),key)){
+           channels[channels.length-1]=merge(channels.at(-1),layer);
+           tops[tops.length-1]=z;
+         }else{
+           levels.push(key);tops.push(z);channels.push(layer);
+         }
+       }
+       const solid=channels.reduce(merge);
+       if(!finish(parts[0],solid,levels,channels))fail(parts[0]);
+       built.united=true;
+       built.relief={tops,volume:solid.volume()-base.volume(),keys:['letter','name',...(paper?['paper','accent']:[]),...(ink?['ink']:[])]};
+       return complete();
+     }
+     if(faceDown){
        // A silhueta é a união completa, inclusive onde o nome ultrapassa a letra.
        // As regiões da frente não se sobrepõem. O restante tem uma única cor.
        let outline=blank,mask=null;
@@ -536,7 +579,8 @@ window.LetreiroModelo = (K,T) => {
      }
      let initial=withTab(block(blank,10));
      const seats=new Map();
-     if(magnetic){
+     if(mount!=='magnet')throw Error('Montagem indisponível.');
+     {
        const disc=(x,y,r)=>cs([circlePath(x,y,r)]);
        // Todos os centros ficam dentro da inicial, a pelo menos 1,2 mm da borda
        // do alojamento de 8,4 mm. Converta para coordenadas locais de cada peça.
@@ -625,7 +669,7 @@ window.LetreiroModelo = (K,T) => {
        if(flat){
          // Na face decorada, cada ponto pertence a uma única cor. O verso
          // inteiro continua na última cor após a primeira camada de 0,12 mm.
-         const h=magnetic?3.6:3;
+         const h=3.6;
          const body=seat(block(bottom,h));
          const background=hold(body.subtract(block(backing,.32,h-.12)));
          const design=top?hold(mid.subtract(top)):mid;
@@ -633,29 +677,15 @@ window.LetreiroModelo = (K,T) => {
          if(top)channels.push(block(top,.12,h-.12));
          if(!finish(p,body,levels,channels))fail(p);
        }else{
-         const h=magnetic?3.36:2.4;
+         const h=3.36;
          const channels=[seat(block(bottom,h)),block(backing,.6,h)];
          if(top)channels.push(block(top,.6,h+.6));
          if(!finish(p,channels.reduce(merge),levels,channels))fail(p);
        }
      }
-     if(magnetic){
-       if(!finish(parts[0],initial,['letter']))fail(parts[0]);
-       for(const piece of built)piece.pause=piece.id==='base'?9.6:piece.id==='name'?3:2.88;
-       return complete();
-     }
-     // A folga varia alguns centésimos se a borda do rebaixo tangenciar a da letra.
-     const cuts=parts.slice(1).map(p=>section(plan(p),k));
-     const gapTarget=tight?clearance:.22;
-     for(const gap of [gapTarget,gapTarget+.01,gapTarget+.02,gapTarget-.01].filter(mm=>mm>=0)){
-       let body=initial;
-       for(const cut of cuts){
-         const pocket=gap?hold(cut.offset(gap,'Round',2,20)):cut;
-         body=hold(body.subtract(block(pocket,depth+.2,10-depth)));
-       }
-       if(finish(parts[0],body,['letter'])){built.gap=gap;return complete()}
-     }
-     fail(parts[0]);
+     if(!finish(parts[0],initial,['letter']))fail(parts[0]);
+     for(const piece of built)piece.pause=piece.id==='base'?9.6:piece.id==='name'?3:2.88;
+     return complete();
    });
  }
  // Amostra curta. A lingueta fica deitada como no nome e a fenda abre para cima.
@@ -671,17 +701,6 @@ window.LetreiroModelo = (K,T) => {
      return {positions:mesh.vertProperties.slice(),indices:mesh.triVerts.slice()};
    });
  }
- function sample(gap){
-   return scoped((hold,cs)=>{
-     const box=(x,w,h)=>cs([[[x-w,-h],[x+w,-h],[x+w,h],[x-w,h]]]);
-     const pocket=hold(box(-8,5+gap,4+gap).extrude(2));
-     const seat=hold(hold(box(-8,7.5,6.5).extrude(3)).subtract(hold(pocket.translate([0,0,1.2]))));
-     const pair=hold(seat.add(hold(box(8,5,4).extrude(3))));
-     const m=pair.getMesh();
-     if(!closed(m))throw Error('Confira a folga de encaixe.');
-     return {positions:m.vertProperties.slice(),indices:m.triVerts.slice()};
-   });
- }
  // Dois corpos de prova reproduzem as paredes de 0,6 mm entre a inicial e o nome.
  function magnetSample(){
    return scoped((hold,cs)=>{
@@ -693,5 +712,5 @@ window.LetreiroModelo = (K,T) => {
      return {id:'sample',pause:3,stl:{positions:mesh.vertProperties.slice(),indices:mesh.triVerts.slice()}};
    });
  }
- return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample,support,standSample,magnetSample};
+ return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,support,standSample,magnetSample};
 };

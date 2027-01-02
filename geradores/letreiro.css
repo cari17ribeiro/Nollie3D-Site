@@ -130,7 +130,7 @@ h2{font:600 18px Fredoka;color:var(--sead)}
 .standSize{display:flex;min-height:44px;border-block:1px solid var(--stroke)}
 #design h2{margin-bottom:-5px}
 #themes,#mount,#finish{display:grid;gap:11px}
-#themes .styles{grid-template-columns:repeat(3,1fr)}
+#themes .styles,#mount .styles{grid-template-columns:repeat(3,minmax(0,1fr))}
 #themes span{display:flex;padding-left:4px}
 #themes i{border:1px solid #64462c66;border-radius:50%;width:17px;height:17px;margin-left:-4px}
 #finish svg,#mount svg{width:44px;height:30px;stroke:#502e19;stroke-width:1.45}
@@ -140,7 +140,7 @@ h2{font:600 18px Fredoka;color:var(--sead)}
 #magnetNote,#magnetWarning{color:#833610;background:#ffefd8;border-left:3px solid #d7682c;font:700 13px/1.4 Nunito;padding:7px 10px}
 #mount{padding-bottom:12px;border-bottom:1px solid var(--stroke)}
 #mountNote{min-height:2.8em}
-#fit,#standFit{margin-top:8px}
+#standFit{margin-top:8px}
 .history{display:flex;gap:10px}
 .history button{background:#e5f1e9;border-radius:12px;color:var(--sead);padding:10px 0;flex:1}
 #handles{position:absolute;border:1.5px dashed var(--sea);pointer-events:none;border-radius:8px;box-shadow:0 0 0 1px #ffffffe6}

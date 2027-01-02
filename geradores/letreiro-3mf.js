@@ -4,27 +4,34 @@ window.placaUnicaLetreiro = function(piece, cor, nome){
  return window.makeColorFile({parts:[piece.stl],colors:[{cor,nome:title+' - '+nome}],
    single:true,title,step:.2,nozzle:.4,pause:piece.pause},true,true);
 };
-// As partes do 3MF compartilham origem e formam um único sólido. A cor do
-// corpo sempre fica por último, inclusive se for usada também na arte.
+// Na frente lisa o corpo é a última cor. No relevo os volumes já vêm
+// ordenados por altura, com cores consecutivas iguais fundidas na geometria.
 function placaIntegrada(built,colors){
  const b=built.find(p=>p.id==='base');
- const channels=[],index={};
- for(const key of ['letter','paper','name','accent','ink']){
-   if(!b.level.includes(key))continue;
-   const cor=colors[key],same=channels.find(c=>c.cor===cor);
-   index[key]=same||{key,cor};
-   if(!same)channels.unshift(index[key]);
+ const channels=[],byGroup=[];
+ if(built.relief){
+   b.level.forEach((key,i)=>{
+     byGroup[i]=channels.length;
+     channels.push({key,cor:colors[key],top:built.relief.tops[i]});
+   });
+ }else{
+   for(const key of ['letter','paper','name','accent','ink']){
+     if(!b.level.includes(key))continue;
+     const cor=colors[key];
+     if(!channels.some(c=>c.cor===cor))channels.unshift({key,cor});
+   }
+   for(const key of b.level)byGroup.push(channels.findIndex(c=>c.cor===colors[key]));
  }
  const {min,max}=b.geo.boundingBox;
  const rotate=max.x-min.x>max.y-min.y;
  const width=Math.min(max.x-min.x,max.y-min.y);
  const towerWidth=Math.min(60,Math.floor(220-width-18));
- if(towerWidth<18)throw Error('Pouco espaço para as cores. Reduza o tamanho em Medidas ou aproxime os detalhes da inicial.');
+ if(towerWidth<18&&(!built.relief||channels.length>1))throw Error('Pouco espaço para as cores. Reduza o tamanho em Medidas ou aproxime os detalhes da inicial.');
  function exportFile(label){
-   const pieces=channels.map(()=>({positions:[],indices:[]}));
+   const pieces=channels.map(({top})=>({positions:[],indices:[],top}));
    const {groups,index:faces,attributes}=b.geo,v=attributes.position;
    for(const g of groups){
-     const out=pieces[channels.indexOf(index[b.level[g.materialIndex]])],lookup=new Map();
+     const out=pieces[byGroup[g.materialIndex]],lookup=new Map();
      for(let i=g.start;i<g.start+g.count;i++){
        const id=faces.array[i];
        if(!lookup.has(id)){
@@ -36,7 +43,8 @@ function placaIntegrada(built,colors){
      }
    }
    return window.makeColorFile({parts:pieces,colors:channels.map(({key,cor})=>({cor,nome:label(key)})),
-     integrated:true,thickness:10,layer:.2,nozzle:.4,towerWidth,title:'Letreiro integrado'},true);
+     integrated:true,thickness:10,layer:.2,step:.2,nozzle:.4,towerWidth:Math.max(18,towerWidth),
+     title:built.relief?'Letreiro em relevo':'Letreiro liso'},true,!!built.relief);
  }
  return {channels,exportFile,towerWidth};
 }
@@ -55,7 +63,7 @@ window.placaLetreiro = function(built, colors, flat) {
    const previous=flat?channels.find(ch=>ch.cor===cor):channels.at(-1);
    if(previous?.cor===cor)index[k]=previous;
    else{index[k]={cor,key:k};channels.push(index[k])}
-   index[k].top={paper:2.4,accent:3,ink:3.6}[k]+(built.magnets ? .96 : 0);
+   index[k].top={paper:3.36,accent:3.96,ink:4.56}[k];
  }
  if(flat)channels.reverse();
  let x=0,y=0,row=0;
@@ -89,7 +97,7 @@ window.placaLetreiro = function(built, colors, flat) {
    }
    const palette=channels.map(({cor,key})=>({cor,nome:label(key)}));
    return window.makeColorFile({parts,colors:palette,layer:.12,step:.12,nozzle:.2,
-     thickness:built.magnets?3.6:3,pause:badges[0].pause,title:'Enfeites do letreiro'},true,!flat);
+     thickness:3.6,pause:badges[0].pause,title:'Enfeites do letreiro'},true,!flat);
  }
  return {channels,exportFile};
 };
