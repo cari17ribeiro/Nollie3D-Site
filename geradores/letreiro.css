@@ -133,7 +133,13 @@ h2{font:600 18px Fredoka;color:var(--sead)}
 #themes .styles{grid-template-columns:repeat(3,1fr)}
 #themes span{display:flex;padding-left:4px}
 #themes i{border:1px solid #64462c66;border-radius:50%;width:17px;height:17px;margin-left:-4px}
-#finish svg{width:44px;height:30px;stroke:#502e19;stroke-width:1.45}
+#finish svg,#mount svg{width:44px;height:30px;stroke:#502e19;stroke-width:1.45}
+#chooseMount{display:flex;align-items:center;gap:6px;font-size:13px;padding:10px 7px 10px 12px;background:#f8efd8;border-radius:10px}
+#chooseMount strong{margin-left:auto;font:600 15px Fredoka;color:var(--sead)}
+#chooseMount svg{width:17px;color:var(--sead)}
+#magnetNote,#magnetWarning{color:#833610;background:#ffefd8;border-left:3px solid #d7682c;font:700 13px/1.4 Nunito;padding:7px 10px}
+#mount{padding-bottom:12px;border-bottom:1px solid var(--stroke)}
+#mountNote{min-height:2.8em}
 #fit,#standFit{margin-top:8px}
 .history{display:flex;gap:10px}
 .history button{background:#e5f1e9;border-radius:12px;color:var(--sead);padding:10px 0;flex:1}

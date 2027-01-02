@@ -8,14 +8,25 @@
  const slots={letter:'Inicial',name:'Nome',paper:'Fundo dos enfeites',accent:'Desenhos',ink:'Detalhes e números',stand:'Base de apoio'};
  const typeLibrary=window.FontesLetreiro;
  const styles=Object.fromEntries(typeLibrary.list.map(f=>[f.id,f.name]));
- let basefont='Slab',art=null,uploadId=0,reading=false,onlyName=false;
+ const defaultInitial='LFvollkorn';
+ let basefont=defaultInitial,art=null,uploadId=0,reading=false,onlyName=false;
  const artHint=$('artStatus').textContent;
  const defaults={letter:'#2e0daf',name:'#ffffff',paper:'#ffffff',accent:'#c9972f',ink:'#171717',stand:'#c9972f'};
- let flat=false,tight=false,plate=null;
- const assembly=()=>({flat,tight:tight&&!onlyName,clearance:Number($('gap').value),
+ const mounts={
+   united:['Peça única','Nome e enfeites fazem parte da frente lisa da inicial.'],
+   magnet:['Com ímãs','Você pode tirar e recolocar o nome e cada enfeite. Os ímãs ficam escondidos nas peças.'],
+   tight:['Encaixe justo','Nome e enfeites encaixam nos espaços da inicial. A firmeza pode variar.'],
+   glue:['Para colar','Os espaços na inicial guiam a colagem do nome e dos enfeites.']
+ };
+ const magnetUnit=15/100;
+ const magnetCount=()=>2*(built.magnets?.length||0);
+ let flat=false,mount='united',plate=null;
+ const assembly=()=>({flat,mount:onlyName?'glue':mount,tight:mount==='tight'&&!onlyName,clearance:Number($('gap').value),
    stand:$('stand').checked,standGap:Number($('standGap').value)});
  const standInfo=foot=>'Base separada de '+num(foot.height)+' mm, lingueta de '+num(foot.insert)+' mm e folga de '+foot.gap.toFixed(2).replace('.',',')+' mm por lado.';
- const fitInfo=()=>assembly().tight?'Rebaixo de 1,8 mm e folga de '+built.gap.toFixed(2).replace('.',',')+' mm por lado. Teste a amostra antes de fazer a inicial.':'Rebaixo de 0,8 mm para colagem.';
+ const fitInfo=()=>built.united?'Frente para a mesa, camadas de 0,2 mm. Trocas de cor apenas na primeira camada.':
+   built.magnets?magnetCount()+' ímãs de 8 × 2 mm em '+built.magnets.length+' pares. Pausa para instalação em cada placa com ímãs.':
+   assembly().tight?'Rebaixo de 1,8 mm e folga de '+built.gap.toFixed(2).replace('.',',')+' mm por lado. Teste a amostra antes de fazer a inicial.':'Rebaixo de 0,8 mm para colagem.';
  const colors={...defaults};
  let inventory=[],live=false,ready=false,busy=true,valid=false,dirty=false;
  let kit,parts=[],built=[],font='Pacifico',height=180,selected='name',zoom=1,drag=null,timer,three=null,turn=false,quote=null;
@@ -53,7 +64,7 @@
  }
  function price(){
    if(!valid||!built.length){quote=null;$('pricing').textContent='Ajuste o letreiro para ver o orçamento.';$('technical').textContent=$('dimensions').textContent='';enable();return}
-   const ornaments=built.filter(b=>b.level.length>1);
+   const ornaments=built.united?[]:built.filter(b=>b.level.length>1);
    const labels=ornaments.reduce((u,b)=>u+b.volume,0)/1000;
    const cm3=id=>built.find(p=>p.id===id).volume/1000;
    // Com 15% no miolo, 3 paredes e 3 camadas de topo e fundo, o fatiamento
@@ -65,9 +76,9 @@
      for(const pt of ring){perimeter+=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]);prev=pt}
    }
    const base=onlyName?0:cm3('base'),sides=perimeter*height/180*1.35*8.8/1000;
-   const body=Math.min(base,Math.max(base*.38,base*.30+sides))+cm3('name');
+   const body=Math.min(base,Math.max(base*.38,base*.30+sides))+(built.united?0:cm3('name'));
    plate=window.placaLetreiro(built,colors,flat);
-   const layers=[...(!onlyName?[colors.letter]:[]),colors.name,...(plate?.channels.map(c=>c.cor)||[])];
+   const layers=[...(built.united?[]:onlyName?[colors.name]:[colors.letter,colors.name]),...(plate?.channels.map(c=>c.cor)||[])];
    const changes=layers.filter((a,i)=>i&&a!==layers[i-1]).length;
    // Mesmo piso dos geradores da Nollie. Enfeites finos têm uma reserva de tempo própria.
    const foot=built.stand;
@@ -82,9 +93,9 @@
    // A 0,12 mm, os testes no Orca com 5 e 6 enfeites levaram 3h56 e 4h22,
    // respectivamente. A torre já está considerada no tempo dessas placas.
    const badgeHours=Math.max(labels/2.5,ornaments.length*.55);
-   const hours=body/10+badgeHours+.15*changes+standHours;
-   const cost=(g,h)=>3*(g*.1+h*(.095*.9146+.50));
-   const unit=Math.ceil(100*Math.max(10+cost(standGrams,standHours),cost(grams,hours)))/100;
+   const hours=body/10+badgeHours+.15*changes+standHours+(built.united?1:0)+magnetCount()/60;
+   const cost=(g,h,extras=0)=>3*(g*.1+h*(.095*.9146+.50)+extras);
+   const unit=Math.ceil(100*Math.max(10+cost(standGrams,standHours),cost(grams,hours,magnetCount()*magnetUnit)))/100;
    const qty=$('qty').valueAsNumber, total=unit*qty+6;
    const dim=kit.bounds(parts.flatMap(kit.plan));
    const k=height/180;
@@ -93,14 +104,16 @@
    quote={unit,total,qty,size};
    $('dimensions').textContent=foot?'Com a base, cerca de '+size+' (largura × altura × profundidade).':'Medidas aproximadas de '+size+' (largura × altura).';
    $('pricing').textContent=$('qty').validity.valid&&Number.isInteger(qty)?'Primeiro letreiro por '+fmt(unit+6)+'. Cada cópia por '+fmt(unit)+'. Frete à parte.':'Escolha de 1 a 100 unidades.';
-   $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm com bico de 0,4 mm.':'Bico de 0,4 mm para o nome e a inicial. Inicial de 10 mm com 15% de preenchimento e 3 paredes. '+fitInfo())+(plate?' Enfeites com bico de 0,2 mm. '+(flat?'Desenho na primeira camada.':'Cores por altura.'):'');
+   $('technical').textContent='Por peça, estimativa de '+num(grams)+' g e '+num(hours)+' h. '+(onlyName?'Nome de 4 mm com bico de 0,4 mm.':'Bico de 0,4 mm para o nome e a inicial. Inicial de 10 mm com 15% de preenchimento e 3 paredes. '+fitInfo())+(plate&&!built.united?' Enfeites com bico de 0,2 mm. '+(flat?'Desenho na primeira camada.':'Cores por altura.'):'');
+   if(built.magnets)$('mountNote').textContent=mounts.magnet[1]+' Inclui '+magnetCount()+' ímãs por letreiro.';
+   if(built.united)alertUser(colors.name===colors.letter?'O nome e a inicial estão na mesma cor. Escolha cores diferentes em Estilo para destacar o nome.':'');
    if(foot)$('technical').textContent+=' '+standInfo(foot)+' O ZIP inclui uma amostra para testar o encaixe.';
    enable();
  }
  function palette(){
    const box=$('palette');box.replaceChildren();
    const badges=parts.some(p=>p.layers[1]?.length);
-   $('finish').hidden=!badges;
+   $('finish').hidden=!badges||mount==='united';
    const themes=$('themes').querySelector('.styles');themes.replaceChildren();
    for(const [title,initial,name,back,detail,ink] of [
      ['Céu','2e0daf','ffffff','ffffff','c9972f','171717'],
@@ -214,16 +227,23 @@
        face(profile,color,onlyName?2.6:3.6,'nonzero');
      }else{
        ctx.translate(p.x,p.y);ctx.rotate(p.angle*rad);ctx.scale(p.size,p.size);
-       face(p.path,color,primary?(onlyName?2.6:3.6):1.6);
+       face(p.path,color,primary?(onlyName?2.6:3.6):mount==='united'?0:1.6);
      }
      if(p.layers[1]){
-       face(path(p.layers[1]),colors.accent,flat?0:.32);
-       face(path(p.layers[2]),colors.ink,flat?0:.32);
+       face(path(p.layers[1]),colors.accent,flat||mount==='united'?0:.32);
+       face(path(p.layers[2]),colors.ink,flat||mount==='united'?0:.32);
      }
      if(!exporting&&drag?.id===p.id){
        ctx.lineWidth=.9;ctx.strokeStyle='#009a8b';ctx.setLineDash([3,2]);ctx.stroke(p.path);
      }
      ctx.restore();
+     if(primary&&mount==='magnet'&&!busy&&valid&&!drag){
+       for(const m of built.magnets||[]){
+         if(!m.reinforced)continue;
+         const pad=new Path2D();pad.arc(m.x/k,-m.y/k,5.4/k,0,2*Math.PI);
+         face(pad,m.id==='name'?colors.name:colors.paper,0);
+       }
+     }
    }
    if(foot){
      // A face da base encobre a lingueta. A fenda só aparece ao girar.
@@ -323,6 +343,7 @@
  }
  function finish(){
    clearTimeout(timer);busy=false;release();
+   $('mountNote').textContent=mounts[mount][1];
    const suggest=parts.length&&!$('stand').checked&&kit.support(parts,height).recommended;
    $('standHint').classList.toggle('suggest',!!suggest);
    $('standHint').textContent=$('stand').checked?'Encaixa por baixo. Escolha a cor em Estilo.':
@@ -335,8 +356,12 @@
        window.placaLetreiro(built,colors,flat);
        valid=true;
      }
-   }catch(e){console.error(e);alertUser(/^(Ajuste a posição|Reduza o tamanho)/.test(e.message)?e.message:'Não foi possível formar a peça. Reorganize os detalhes ou altere o tamanho.')}
+   }catch(e){
+     if(/^(Ajuste a posição|Reduza o tamanho|Pouco espaço)|sem espaço para o ímã/.test(e.message))alertUser(e.message);
+     else{console.error(e);alertUser('Não foi possível formar a peça. Reorganize os detalhes ou altere o tamanho.')}
+   }
    if(!valid&&turn)view(false);
+   if(!turn&&mount==='magnet')paint();
    if(turn)render3d();price();
  }
  function invalidate(){
@@ -431,8 +456,8 @@
  $('restart').onclick=()=>{
    if(!window.confirm('Voltar ao exemplo da Elisa e descartar suas alterações?'))return;
    for(const el of all('#birth input,#qty')){el.value=el.defaultValue;el.checked=el.defaultChecked}
-   $('letter').value='';height=180;font='Pacifico';basefont='Slab';zoom=1;clearArt();onlyName=false;
-   flat=false;tight=false;$('gap').value='0.06';$('standGap').value='0.15';
+   $('letter').value='';height=180;font='Pacifico';basefont=defaultInitial;zoom=1;clearArt();onlyName=false;
+   flat=false;mount='united';$('gap').value='0.06';$('standGap').value='0.15';
    for(const [key,hex]of Object.entries(defaults))if(inventory.some(v=>v.cor===hex))colors[key]=hex;
    switches();view(false);page('birth');refresh(true);
  };
@@ -440,15 +465,18 @@
    $('standSize').checked=$('stand').checked;
    $('standFit').hidden=!$('stand').checked;
    document.body.classList.toggle('onlyName',onlyName);
-   document.querySelector('#size h2').textContent=onlyName?'Maior lado do nome':'Tamanho da inicial';
+   $('heightTitle').textContent=onlyName?'Maior lado do nome':'Tamanho da inicial';
    document.querySelector('#design [data-go=size]').hidden=!onlyName;
    all('[data-model]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.model==='name')===onlyName));
    all('[data-height]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.height===height));
    all('[data-finish]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.finish==='flat')===flat));
-   all('[data-mount]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mount==='tight')===tight));
-   $('mount').hidden=onlyName;
+   all('[data-mount]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mount===mount));
+   $('mount').hidden=$('chooseMount').hidden=onlyName;
+   $('mountChoice').textContent=mounts[mount][0];
+   $('finish').hidden=onlyName||mount==='united'||!parts.some(p=>p.layers[1]?.length);
    $('fit').hidden=!assembly().tight;
-   $('mountNote').textContent=tight?'Rebaixos mais fundos e ajustados. A firmeza pode variar. O arquivo inclui um teste de encaixe.':'Os espaços na inicial guiam a colagem.';
+   $('mountNote').textContent=mounts[mount][1];
+   $('magnetNote').hidden=onlyName||mount!=='magnet';
  }
  switches();
  function updateBuild(){
@@ -458,7 +486,7 @@
    paint();finish();
  }
  all('[data-finish]').forEach(b=>b.onclick=()=>{flat=b.dataset.finish==='flat';updateBuild()});
- all('[data-mount]').forEach(b=>b.onclick=()=>{tight=b.dataset.mount==='tight';updateBuild()});
+ all('[data-mount]').forEach(b=>b.onclick=()=>{mount=b.dataset.mount;updateBuild()});
  $('gap').onchange=updateBuild;
  $('standGap').onchange=updateBuild;
  for(const el of [$('stand'),$('standSize')])el.onchange=()=>{
@@ -593,7 +621,8 @@
      built.stand?'Base de apoio · '+label('stand'):'','Medida total aproximada '+quote.size].filter(Boolean).join('\n');
    return ['Letreiro de nascimento · '+v.name,'Inicial '+v.base+' · '+num(height/10)+' cm · '+styles[basefont],
      'Nome · '+styles[font]+' · '+byId('name').lines.join(' / '),art?'Enfeite com imagem personalizada':'',
-     plate?(flat?'Enfeites lisos':'Enfeites em relevo'):'',tight?'Encaixe justo':'Montagem com cola',
+     mounts[mount][0],built.magnets?'Nome e enfeites removíveis · '+magnetCount()+' ímãs de 8 × 2 mm por letreiro':'',
+     plate&&!built.united?(flat?'Enfeites lisos':'Enfeites em relevo'):'',
      v.date?'Data '+v.date.split('-').reverse().join('/'):'',v.time?'Horário '+v.time:'',
      v.weight?'Peso '+v.weight+' g':'',v.length?'Comprimento '+num(+v.length)+' cm':'',v.feet?'Pezinhos com coração':'',
      ...Object.keys(slots).filter(k=>built.some(p=>p.level.includes(k))).map(k=>slots[k]+' · '+label(k)),
@@ -615,17 +644,22 @@
    if(!valid||busy||!built.length)return false;
    try{
      const exporter=new T.STLExporter(),files=[];
-     function addSTL(name,data){
+     function addSTL(name,data,faceDown=0){
        const geo=new T.BufferGeometry();
-       geo.setAttribute('position',new T.BufferAttribute(data.positions,3));
+       const positions=faceDown?data.positions.slice():data.positions;
+       if(faceDown)for(let i=0;i<positions.length;i+=3){
+         positions[i]=-positions[i];positions[i+2]=faceDown-positions[i+2];
+       }
+       geo.setAttribute('position',new T.BufferAttribute(positions,3));
        geo.setIndex(new T.BufferAttribute(data.indices,1));
        const mesh=new T.Mesh(geo);
        const bytes=exporter.parse(mesh,{binary:true});mesh.material.dispose();geo.dispose();
        files.push({name:name+'.stl',data:new Uint8Array(bytes.buffer)});
      }
      const names={base:'01-inicial',name:'02-nome',date:'03-data',time:'04-horario',weight:'05-peso',length:'06-comprimento',feet:'07-pezinhos',art:'08-desenho',stand:'09-base-de-apoio'};
+     if(built.united)names.base='01-letreiro';
      for(const p of built){
-       addSTL(names[p.id],p.stl);
+       addSTL(names[p.id],p.stl,p.level.length===1?0:built.united?10:flat?(built.magnets?3.6:3):0);
        if(p.level.length===1){
          const key=p.level[0];
          files.push({name:names[p.id]+'.3mf',data:window.placaUnicaLetreiro(p,colors[key],label(key))});
@@ -633,18 +667,30 @@
      }
      if(assembly().tight)addSTL('teste-encaixe',kit.sample(built.gap));
      if(built.stand)addSTL('teste-base-de-apoio',kit.standSample(built.stand));
-     if(plate)files.push({name:'enfeites.3mf',data:plate.exportFile(label)});
+     if(plate)files.push({name:built.united?'01-letreiro.3mf':'enfeites.3mf',data:plate.exportFile(label)});
+     if(built.magnets)files.push({name:'teste-imas.3mf',data:window.placaUnicaLetreiro(kit.magnetSample(),colors.letter,label('letter'))});
+     const pauses=built.magnets?[
+       fitInfo(),
+       'Teste opcional em teste-imas.3mf com dois ímãs extras e bico de 0,4 mm. São dois quadrados com pausa em Z 3 mm. Verifique a folga e a atração entre as peças fechadas antes de produzir o letreiro.',
+       '01-inicial.3mf · '+built.magnets.length+(built.magnets.length===1?' ímã':' ímãs')+' · pausa antes da camada de Z 9,6 mm.',
+       '02-nome.3mf · '+(built.magnets.filter(m=>m.id==='name').length===1?'1 ímã':'2 ímãs')+' · pausa antes da camada de Z 3 mm.',
+       plate?'enfeites.3mf · um ímã por enfeite, todos na mesma pausa antes da camada de Z 2,88 mm.':'',
+       'Use o cartão SD e confirme o funcionamento da pausa M25 e do estacionamento no seu firmware com um teste. Só coloque os ímãs com o cabeçote parado e afastado.',
+       'Marque um mesmo polo em todos os ímãs. Na inicial, no nome e nos dois quadrados, coloque as marcas para cima.'+(plate?(flat?' Nos enfeites lisos, coloque as marcas para baixo, pois a frente está na mesa.':' Nos enfeites em relevo, coloque as marcas para cima.'):''),
+       'Confira todos os ímãs abaixo da superfície e firmes nos alojamentos antes de retomar. Não retome se algum ímã puder saltar ou tocar o bico.',
+       $('magnetNote').textContent
+     ]:[];
      files.push({name:'montagem.png',data:previewPNG()});
      files.push({name:'leia-me.txt',data:[description(),'','Use as medidas em mm, sem redimensionar. Siga a imagem para a montagem.',
-       onlyName?'Nome de 4 mm.':'Inicial de 10 mm e nome de 4 mm. '+fitInfo(),
+       onlyName?'Nome de 4 mm.':built.united?'Letreiro de 10 mm. '+fitInfo():'Inicial de 10 mm e nome de 4 mm. '+(built.magnets?'':fitInfo()),
        assembly().tight?'Não force as peças. Se necessário, ajuste a folga em Medidas > Informações técnicas. A fixação pode precisar de cola.':'',
        'Abra cada 3MF como projeto separado no OrcaSlicer. Use o STL ou o 3MF da mesma peça, sem duplicar.',
        built.stand?standInfo(built.stand)+' Antes de imprimir, confira as duas partes de teste-base-de-apoio.stl. Ajuste em Medidas > Informações técnicas e baixe de novo se necessário.':'',
        built.stand?'Imprima 09-base-de-apoio separadamente, com a fenda para cima e bico de 0,4 mm. Encaixe a lingueta '+(onlyName?'do nome':'da inicial')+' na fenda até os ombros apoiarem. Se ficar fora do centro, gire a base meia volta. Não force. Se houver folga, fixe com cola apropriada.':'',
-       'Perfil de referência da Ender-3 V3 SE com PLA. Nome e inicial com o verso na mesa, bico de 0,4 mm, camadas de 0,2 mm, 15% de preenchimento, 3 paredes e 3 camadas de topo e fundo.',
-       plate?'Para cores nos enfeites, abra enfeites.3mf como projeto no OrcaSlicer. Os STLs individuais são alternativas de uma cor.':'',
-       plate?'Enfeites com bico de 0,2 mm e camadas de 0,12 mm. Confira o perfil e o suporte a M600 antes de fatiar.':'',
-       plate?(flat?'Frente voltada para a mesa. Trocas apenas na primeira camada.':'Frente para cima. Trocas por altura.')+' Ordem das cores — '+plate.channels.map(c=>label(c.key)+(flat?'':' até '+num(c.top)+' mm')).join(' → ')+'.':'',
+       'Perfil de referência da Ender-3 V3 SE com PLA. '+(built.united?'Abra 01-letreiro.3mf com a frente na mesa. A última cor forma o corpo.':'Nome e inicial com o verso na mesa.')+' Bico de 0,4 mm, camadas de 0,2 mm, 15% de preenchimento, 3 paredes e 3 camadas de topo e fundo.',
+       ...pauses,
+       plate&&!built.united?'Para cores nos enfeites, abra enfeites.3mf como projeto no OrcaSlicer. Bico de 0,2 mm e camadas de 0,12 mm. '+(flat?'Frente voltada para a mesa. Trocas apenas na primeira camada.':'Frente para cima. Trocas por altura.'):'',
+       plate?'Ordem das cores — '+plate.channels.map(c=>label(c.key)+(built.united||flat?'':' até '+Number(c.top.toFixed(2)).toLocaleString('pt-BR')+' mm')).join(' → ')+'. Confira o perfil e o suporte a M600 antes de fatiar.':'',
        'Os STLs não incluem pausas programadas. Peça decorativa com partes pequenas.'].filter(Boolean).join('\r\n')});
      download(zipStoredFiles(files),'application/zip','zip');
      return true;
@@ -654,6 +700,8 @@
  $('order').onclick=()=>{
    if($('order').disabled)return;
    $('summary').textContent=description();
+   $('magnetWarning').hidden=!built.magnets;
+   $('magnetWarning').textContent=$('magnetNote').textContent;
    $('total').textContent=quote.qty+' un. · '+fmt(quote.total)+' + frete';
    $('whatsapp').hidden=true;$('whatsapp').removeAttribute('href');
    $('confirm').showModal();
@@ -668,7 +716,7 @@
    try{
      const stockLocal=fetch('filamentos.json').then(r=>r.json()).catch(()=>[]);
      window.observarCoresNollie(stock);
-     const [kernel,rows]=await Promise.all([window.NollieSolid.default(),stockLocal,...typeLibrary.list.filter(f=>!f.file).map(f=>typeLibrary.load(f.id))]);
+     const [kernel,rows]=await Promise.all([window.NollieSolid.default(),stockLocal,typeLibrary.load(defaultInitial),...typeLibrary.list.filter(f=>!f.file).map(f=>typeLibrary.load(f.id))]);
      kernel.setup();kit=window.LetreiroModelo(kernel,T);
      if(!live)inventory=rows;
      ready=true;$('upload').disabled=false;$('loading').hidden=true;refresh(true);gallery.refresh();

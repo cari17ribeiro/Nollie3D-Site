@@ -5,6 +5,10 @@ window.LetreiroModelo = (K,T) => {
  const cache=new Map(), {CrossSection:CS}=K, rad=Math.PI/180;
  const titles={base:'Inicial',name:'Nome',date:'Data',time:'Horário',length:'Régua',weight:'Peso',feet:'Pezinhos',art:'Meu desenho',stand:'Base de apoio'};
  const limit=210; // Mesa de 220 mm, com 5 mm de margem de cada lado.
+ const magnetRadius=4.2; // Ímã de 8 mm e 0,2 mm de folga por lado.
+ const circlePath=(x,y,r)=>Array.from({length:64},(_,i)=>{
+   const angle=i*Math.PI/32;return [x+Math.cos(angle)*r,y+Math.sin(angle)*r];
+ });
  const typeface=window.FontesLetreiro?.typeface||(font=>(font==='Nunito'?'800 ':'')+'160px '+font);
  const canv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
  const measure=canv(2,2).getContext('2d');
@@ -403,10 +407,11 @@ window.LetreiroModelo = (K,T) => {
      bottom,top:foot-rise,x0,x1,tabLeft:x0+3,tabRight:x1-3,thickness:solo?4:7,
      height:8,insert:5.4,recess:5.8,gap};
  }
- function manufacture(parts,height,{flat=false,tight=false,clearance=.06,stand=false,standGap=.15}={}){
+ function manufacture(parts,height,{flat=false,tight=false,clearance=.06,stand=false,standGap=.15,mount='glue'}={}){
    const k=height/180;
    const foot=stand?support(parts,height,standGap):null;
-   const depth=tight?1.8:.8;
+   const united=mount==='united'&&parts[0].id==='base',magnetic=mount==='magnet'&&parts[0].id==='base';
+   const depth=magnetic?0:tight?1.8:.8;
    return scoped((hold,cs)=>{
      const section=(loops,f)=>cs(loops.map(path=>path.map(([x,y])=>[x*f,-y*f])));
      const block=(s,h,z=0)=>{const m=hold(s.extrude(h));return z?hold(m.translate([0,0,z])):m};
@@ -452,14 +457,20 @@ window.LetreiroModelo = (K,T) => {
        return true;
      }
      const fail=p=>{throw Error('Ajuste a posição ou o tamanho de '+titles[p.id].toLowerCase()+' e tente novamente.')};
-     function withTab(body){
+     function withTab(body,mask=null){
        if(!foot)return body;
        const {x0,x1,top,bottom,tabLeft:l,tabRight:r,insert,thickness}=foot;
        const tab=[[x0,top],[x1,top],[x1,bottom],[r,bottom],[r,bottom+insert],
          [l,bottom+insert],[l,bottom],[x0,bottom]];
        // A extensão parte do verso e fica aquém dos rebaixos da inicial.
        const local=tab.map(([x,y])=>[x-parts[0].x*k,parts[0].y*k-y]);
-       return merge(body,block(cs([local]),thickness));
+       // A lingueta precisa começar na mesa, mesmo com a frente para baixo.
+       const tabArea=cs([local]);
+       // Onde o nome alcança o pé, reserve a face da lingueta para a cor do nome.
+       if(mask&&!hold(tabArea.intersect(mask)).isEmpty()){
+         return merge(merge(body,block(tabArea,thickness-.2,10-thickness)),block(hold(tabArea.subtract(mask)),.2,9.8));
+       }
+       return merge(body,block(tabArea,thickness,united?10-thickness:0));
      }
      function complete(){
        if(!foot)return built;
@@ -474,7 +485,7 @@ window.LetreiroModelo = (K,T) => {
        if(!finish(p,solid,['stand']))fail(p);
        // No arquivo a base já está deitada, com a fenda para cima.
        // Somente a prévia gira essa peça para montar o conjunto.
-       Object.assign(built.at(-1),{x:cx,y:-bottom-h,z:thickness/2,rotateX:-Math.PI/2});
+       Object.assign(built.at(-1),{x:cx,y:-bottom-h,z:united?10-thickness/2:thickness/2,rotateX:-Math.PI/2});
        built.stand=foot;
        return built;
      }
@@ -484,26 +495,154 @@ window.LetreiroModelo = (K,T) => {
        built[0].z=0;
        return complete();
      }
-     const initial=withTab(block(section(parts[0].layers[0],k),10));
+     const blank=section(parts[0].layers[0],k);
+     const placed=(p,layer=0)=>section(p.layers[layer].map(r=>r.map(pt=>transform(p,pt))),k);
+     if(united){
+       // A silhueta é a união completa, inclusive onde o nome ultrapassa a letra.
+       // As regiões da frente não se sobrepõem. O restante tem uma única cor.
+       let outline=blank,mask=null;
+       const zones=new Map();
+       function add(key,s){
+         if(!s||s.isEmpty())return;
+         zones.set(key,zones.has(key)?merge(zones.get(key),s):s);
+       }
+       for(const p of parts.slice(1)){
+         const area=placed(p);
+         outline=merge(outline,area);
+         mask=mask?merge(mask,area):area;
+         if(p.id==='name'){add('name',area);continue}
+         const mid=hold(placed(p,1).intersect(area));
+         const ink=p.layers[2]?.length?hold(placed(p,2).intersect(area)):null;
+         add('ink',ink);
+         add('accent',ink?hold(mid.subtract(ink)):mid);
+         add('paper',hold(area.subtract(ink?merge(mid,ink):mid)));
+       }
+       const body=withTab(block(outline,10));
+       const front=hold(blank.subtract(mask));
+       const layers=[...zones.keys(),'letter'];
+       const channels=Array.from(zones.values(),s=>block(s,.2,9.8));
+       const core=block(outline,9.8);
+       // Em tangências na borda a união pode colapsar após conversão em
+       // float32. Recue só o contorno do fundo por até 5 micrômetros.
+       for(const epsilon of [0,.001,.005]){
+         const face=epsilon?hold(front.offset(-epsilon,'Miter')):front;
+         const back=withTab(merge(core,block(face,.2,9.8)),mask);
+         if(finish(parts[0],body,layers,[...channels,back])){
+           built.united=true;
+           return complete();
+         }
+       }
+       fail(parts[0]);
+     }
+     let initial=withTab(block(blank,10));
+     const seats=new Map();
+     if(magnetic){
+       const disc=(x,y,r)=>cs([circlePath(x,y,r)]);
+       // Todos os centros ficam dentro da inicial, a pelo menos 1,2 mm da borda
+       // do alojamento de 8,4 mm. Converta para coordenadas locais de cada peça.
+       const inner=hold(blank.offset(-5.5,'Round',2,48)),placedParts=parts.slice(1).map(p=>[p,placed(p)]);
+       const magnets=[];
+       for(const [p,area]of placedParts){
+         const name=p.id==='name';
+         let region=hold(inner.intersect(area));
+         const inset=hold(area.offset(-5.5,'Round',2,48));
+         const safe=hold(inner.intersect(inset));
+         const room=hold(area.offset(-.95,'Round',2,32));
+         region=hold(region.intersect(room));
+         for(const [other,otherArea]of placedParts)if(other!==p){
+           region=hold(region.subtract(hold(otherArea.offset(6,'Round',2,24))));
+         }
+         for(const {x,y}of magnets)region=hold(region.subtract(disc(x,y,12)));
+         const centerX=p.x*k,centerY=-p.y*k;
+         const candidates=[];
+         function points(shape,reinforced){
+           if(shape.isEmpty())return;
+           const islands=shape.decompose().map(hold);
+           for(const island of islands){
+             const paths=island.toPolygons(),b=bounds(paths);
+             if(b.w<.04||b.h<.04)continue;
+             // Interseções horizontais evitam o centro vazio de letras como O.
+             const n=Math.ceil(b.h/1.25);
+             for(let j=0;j<n;j++){
+               const y=b.y+b.h*(j+.5)/n,xs=[];
+               for(const ring of paths){
+                 let [u,v]=ring.at(-1);
+                 for(const [a,c]of ring){
+                   if((v>y)!==(c>y))xs.push(u+(a-u)*(y-v)/(c-v));
+                   u=a;v=c;
+                 }
+               }
+               xs.sort((a,b)=>a-b);
+               for(let i=1;i<xs.length;i+=2){
+                 const m=Math.max(1,Math.ceil((xs[i]-xs[i-1])/1.5));
+                 for(let q=0;q<m;q++){
+                   const x=xs[i-1]+(xs[i]-xs[i-1])*(q+.5)/m;
+                   candidates.push({x,y,reinforced});
+                 }
+               }
+             }
+           }
+         }
+         points(hold(safe.intersect(region)),false);points(region,true);
+         const target=name?Math.min(42,p.dims.w*p.size*k*.26):0;
+         const chosen=[];
+         for(const t of name?[-target,target]:[0]){
+           let best=Infinity,point;
+           for(const v of candidates){
+             if(chosen.some(w=>Math.hypot(v.x-w.x,v.y-w.y)<13))continue;
+             const score=Math.hypot(v.x-centerX-t,v.y-centerY)+(v.reinforced?18:0);
+             if(score<best){best=score;point=v}
+           }
+           if(!point)break;
+           chosen.push(point);
+         }
+         if(!chosen.length)throw Error(titles[p.id]+' sem espaço para o ímã. Mova mais para dentro da inicial ou aumente o tamanho.');
+         const a=p.angle*rad;
+         const local=chosen.map(({x,y,reinforced})=>{
+           if(hold(disc(x,y,5.35).subtract(blank)).area()>.0001)throw Error(titles[p.id]+' sem espaço para o ímã. Mova mais para dentro da inicial.');
+           initial=hold(initial.subtract(block(disc(x,y,magnetRadius),2.2,7.2)));
+           magnets.push({id:p.id,x,y,reinforced});
+           const dx=x-centerX,dy=y-centerY;
+           return {x:dx*Math.cos(a)-dy*Math.sin(a),y:dx*Math.sin(a)+dy*Math.cos(a),reinforced};
+         });
+         seats.set(p.id,solid=>{
+           for(const {x,y,reinforced}of local){
+             if(reinforced)solid=merge(solid,block(disc(x,y,5.4),name?3.4:flat?3.6:3.36));
+             const floor=name?.6:flat?.84:.48;
+             solid=hold(solid.subtract(block(disc(x,y,magnetRadius),name?2.2:2.28,floor)));
+           }
+           return solid;
+         });
+       }
+       built.magnets=magnets;
+     }
      for(const p of parts.slice(1)){
        const [bottom,mid,top]=p.layers.map(l=>l.length?section(l,p.size*k):null);
-       if(!mid){if(!finish(p,block(bottom,4),['name']))fail(p);continue}
+       const seat=seats.get(p.id)||((body)=>body);
+       if(!mid){if(!finish(p,seat(block(bottom,4)),['name']))fail(p);continue}
        const levels=top?['paper','accent','ink']:['paper','accent'];
        const backing=top&&p.id!=='art'?hold(mid.add(top)):mid;
        if(flat){
          // Na face decorada, cada ponto pertence a uma única cor. O verso
          // inteiro continua na última cor após a primeira camada de 0,12 mm.
-         const body=block(bottom,3);
-         const background=hold(body.subtract(block(backing,.32,2.88)));
+         const h=magnetic?3.6:3;
+         const body=seat(block(bottom,h));
+         const background=hold(body.subtract(block(backing,.32,h-.12)));
          const design=top?hold(mid.subtract(top)):mid;
-         const channels=[background,block(design,.12,2.88)];
-         if(top)channels.push(block(top,.12,2.88));
+         const channels=[background,block(design,.12,h-.12)];
+         if(top)channels.push(block(top,.12,h-.12));
          if(!finish(p,body,levels,channels))fail(p);
        }else{
-         const channels=[block(bottom,2.4),block(backing,.6,2.4)];
-         if(top)channels.push(block(top,.6,3));
+         const h=magnetic?3.36:2.4;
+         const channels=[seat(block(bottom,h)),block(backing,.6,h)];
+         if(top)channels.push(block(top,.6,h+.6));
          if(!finish(p,channels.reduce(merge),levels,channels))fail(p);
        }
+     }
+     if(magnetic){
+       if(!finish(parts[0],initial,['letter']))fail(parts[0]);
+       for(const piece of built)piece.pause=piece.id==='base'?9.6:piece.id==='name'?3:2.88;
+       return complete();
      }
      // A folga varia alguns centésimos se a borda do rebaixo tangenciar a da letra.
      const cuts=parts.slice(1).map(p=>section(plan(p),k));
@@ -543,5 +682,16 @@ window.LetreiroModelo = (K,T) => {
      return {positions:m.vertProperties.slice(),indices:m.triVerts.slice()};
    });
  }
- return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample,support,standSample};
+ // Dois corpos de prova reproduzem as paredes de 0,6 mm entre a inicial e o nome.
+ function magnetSample(){
+   return scoped((hold,cs)=>{
+     const pair=cs([-11,11].map(x=>[[x-9,-9],[x+9,-9],[x+9,9],[x-9,9]]));
+     const holes=cs([-11,11].map(x=>circlePath(x,0,magnetRadius)));
+     const cut=hold(hold(holes.extrude(2.2)).translate([0,0,.6]));
+     const mesh=hold(hold(pair.extrude(3.4)).subtract(cut)).getMesh();
+     if(!closed(mesh))throw Error('Confira a amostra dos ímãs.');
+     return {id:'sample',pause:3,stl:{positions:mesh.vertProperties.slice(),indices:mesh.triVerts.slice()}};
+   });
+ }
+ return {titles,make,arrange,plan,bounds,validate,manufacture,limit,fits,artwork,sample,support,standSample,magnetSample};
 };

@@ -42,7 +42,8 @@ for (const [,font] of read('geradores/letreiro.css').matchAll(/url\((fontes\/[^)
 const modelContext = {window:{},document:{createElement:()=>({getContext(){}})}};
 new Script(read('geradores/fontes-letreiro.js')).runInNewContext(modelContext);
 const library=modelContext.window.FontesLetreiro;
-assert(library.list.length>=100 && library.list.filter(f=>f.base).length>=60);
+assert(library.list.length>=143 && library.list.filter(f=>f.base).length>=103);
+assert(library.list.some(f=>f.base&&f.id==='LFvollkorn'));
 assert.equal(library.byId.size,library.list.length);
 assert.equal(new Set(library.list.map(f=>f.name)).size,library.list.length);
 assert(letreiro.includes('id="baseFonts"')&&letreiro.includes('id="nameFonts"'));
@@ -114,10 +115,46 @@ function validarLetreiro(kernel){
     new Script('(function(window,document,zipStoredFiles){'+source+'\n})').runInThisContext()(env,modelContext.document,x=>x);
     const kit=env.LetreiroModelo(kernel,preview);
     const square=r=>[[[-r,-r],[r,-r],[r,r],[-r,r]]];
-    const piece=(id,x,...layers)=>({id,x,y:0,size:1,angle:0,layers:layers.map(square)});
+    const piece=(id,x,...layers)=>({id,x,y:0,size:1,angle:0,dims:{w:2*layers[0],h:2*layers[0]},layers:layers.map(square)});
     const parts=[piece('base',0,70),piece('name',-30,10),piece('date',30,12,9,4)];
-    const palette={paper:'#ffffff',accent:'#ffaa00',ink:'#171717'};
+    const palette={paper:'#ffffff',accent:'#ffaa00',ink:'#171717',letter:'#0011bb',name:'#ffffff'};
     const profile=files=>JSON.parse(files.find(f=>f.name==='Metadata/project_settings.config').data);
+    const pause=files=>files.find(f=>f.name==='Metadata/custom_gcode_per_layer.xml')?.data;
+    assert.match(pause(env.placaUnicaLetreiro(kit.magnetSample(),palette.letter,'Teste')),/top_z="3"/);
+    for(const stand of [true,false]){
+        const built=kit.manufacture(parts,180,{mount:'united',stand});
+        assert.deepEqual(built.map(p=>p.id),stand?['base','stand']:['base']);
+        assert(built.united&&!built.magnets);
+        if(!stand)assert(Math.abs(built[0].volume-140*140*10)<.01);
+        const plate=env.placaLetreiro(built,palette,false);
+        assert.equal(plate.channels.length,4);
+        assert.equal(plate.channels.at(-1).cor,palette.letter);
+        const files=plate.exportFile(k=>k),p=profile(files);
+        assert(!pause(files));
+        assert.equal(p.nozzle_diameter[0],'0.4');
+        assert.equal(p.enable_prime_tower,'1');
+        assert(p.change_filament_gcode.includes('layer_num == 0'));
+        assert.equal(p.sparse_infill_density,'15%');
+        for(const item of built)item.geo.dispose();
+    }
+    for(const flat of [true,false]){
+        const built=kit.manufacture(parts,180,{flat,mount:'magnet',stand:true});
+        assert.equal(built.magnets.filter(p=>p.id==='date').length,1);
+        assert(built.magnets.some(p=>p.id==='name'));
+        const files=env.placaLetreiro(built,palette,flat).exportFile(k=>k);
+        assert.match(pause(files),/top_z="2\.88".*gcode="M25"/);
+        assert.equal(profile(files).machine_pause_gcode,'M25');
+        const single=id=>env.placaUnicaLetreiro(built.find(p=>p.id===id),palette.letter,id);
+        assert.match(pause(single('base')),/top_z="9\.6"/);
+        assert.match(pause(single('name')),/top_z="3"/);
+        assert(!pause(single('stand')));
+        const ref=kit.manufacture(parts,180,{mount:'united',stand:true});
+        const removed=ref[0].volume-built.find(p=>p.id==='base').volume;
+        assert(Math.abs(removed-built.magnets.length*Math.PI*4.2**2*2.2)<1);
+        for(const item of ref)item.geo.dispose();
+        for(const item of built)item.geo.dispose();
+    }
+    assert.throws(()=>kit.manufacture([parts[0],piece('name',69,2)],180,{mount:'magnet'}),/sem espaço para o ímã/);
     for(const flat of [true,false]){
         const built=kit.manufacture(parts,180,{flat,tight:true,clearance:.06});
         assert.equal(built.gap,.06);

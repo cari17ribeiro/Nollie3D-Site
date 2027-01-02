@@ -281,7 +281,7 @@ function makeColorFile(flat, manual, puzzle=false) {
     const colors = flat.colors.map(f => f.cor.toUpperCase());
     const escapeXML = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
     const names = flat.colors.map((f, i) => flat.single ? escapeXML(f.nome) : puzzle
-        ? 'Nível '+(i+1)+' - '+escapeXML(f.nome)+' - topo '+parts[i].top.toFixed(1)+' mm'
+        ? 'Nível '+(i+1)+' - '+escapeXML(f.nome)+' - topo '+parts[i].top.toFixed(flat.pause?2:1)+' mm'
         : (i === parts.length-1 ? 'Fundo e corpo' : 'Desenho') + ' - ' + escapeXML(f.nome));
     const groupId = parts.length + 2;
     const title=flat.title ? escapeXML(flat.title) : '';
@@ -312,22 +312,40 @@ function makeColorFile(flat, manual, puzzle=false) {
             left=Math.min(left,px);right=Math.max(right,px);
             bottom=Math.min(bottom,py);top=Math.max(top,py);
         }
-        const x=colors.length===1?110:puzzle?(flat.nozzle===.2?139:134):Math.min(157,214-(right-left)/2);
+        const x=colors.length===1?110:flat.integrated?214-(right-left)/2:puzzle?(flat.nozzle===.2?139:134):Math.min(157,214-(right-left)/2);
         position=' transform="1 0 0 0 1 0 0 0 1 '+(x-(left+right)/2)+' '+(110-(bottom+top)/2)+' 0"';
     }
     const components = parts.map((_, i) => `<component objectid="${i+2}"/>`).join('');
     const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="pt-BR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">${manual ? '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Application">OrcaSlicer-2.5.3</metadata>' : ''}<resources><basematerials id="1">${colors.map((c,i)=>`<base name="${names[i]}" displaycolor="${c}"/>`).join('')}</basematerials>${objects.join('')}<object id="${groupId}" type="model" name="${title||(puzzle?'Quebra-cabeça em silhueta':'Chaveiro de frente lisa')}"><components>${components}</components></object></resources><build><item objectid="${groupId}"${position}/></build></model>`;
     if (manual) {
         const profile = puzzle ? layeredEnderProfile(colors,flat.nozzle,flat.step) : flatEnderProfile(colors, layer, flat.nozzle);
-        if(flat.single){
+        if(flat.single||flat.integrated){
             const baseSettings={
                 wall_loops:'3',top_shell_layers:'3',bottom_shell_layers:'3',top_shell_thickness:'0.6',
                 bottom_shell_thickness:'0.6',sparse_infill_density:'15%',initial_layer_line_width:'0.42',
                 initial_layer_speed:['20'],initial_layer_infill_speed:['25'],outer_wall_speed:['35'],
                 top_surface_speed:['30'],line_width:'0.45',skirt_loops:'0'
             };
+            if(flat.integrated){
+                Object.assign(baseSettings,{initial_layer_line_width:'0.36',initial_layer_speed:['10'],initial_layer_infill_speed:['12'],
+                    wipe_tower_wall_type:'rectangle',prime_tower_width:String(flat.towerWidth),prime_tower_brim_width:'1',
+                    brim_type:'no_brim',top_surface_pattern:'monotonic'});
+                profile.wipe_tower_x=['6'];profile.wipe_tower_y=['7'];
+                // Reserva uma faixa à esquerda da peça para a torre.
+                const capacity=Math.floor(flat.towerWidth*180*.2*.76/Math.max(1,colors.length-1));
+                profile.flush_volumes_matrix=profile.flush_volumes_matrix.map(v=>String(Math.min(+v,capacity)));
+            }
             Object.assign(profile,baseSettings);
             profile.different_settings_to_system[0]=[...new Set([...profile.different_settings_to_system[0].split(';'),...Object.keys(baseSettings)])].join(';');
+        }
+        if(flat.pause){
+            // O Orca pausa antes de extrudar a primeira camada que fecha os alojamentos.
+            profile.machine_pause_gcode='M25';
+            profile.different_settings_to_system[profile.different_settings_to_system.length-1]+=';machine_pause_gcode';
+            entries.push({name:'Metadata/custom_gcode_per_layer.xml',data:
+                '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer><plate><plate_info id="1"/>'+
+                '<layer top_z="'+flat.pause+'" type="1" extruder="1" color="" extra="" gcode="M25"/>'+
+                '<mode value="'+(colors.length===1?'SingleExtruder':'MultiAsSingle')+'"/></plate></custom_gcodes_per_layer>'});
         }
         entries.push({name:'Metadata/project_settings.config', data:JSON.stringify(profile)});
         const bindings = names.map((n,i) => `<part id="${i+2}" subtype="normal_part"><metadata key="name" value="${n}"/><metadata key="extruder" value="${i+1}"/></part>`).join('');
